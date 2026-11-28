@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges} from "../_shared/office-tools.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
 import {MAX_COMPOSED_SKILLS,SKILL_RUNTIME_VERSION,composeSkillTrace,normalizeSkillRecord,normalizeSkillSlug,normalizeSkillTrace,skillLoadEnvelope,skillPromptSummary,type SkillManifestV1} from "../_shared/skill-registry.ts";
@@ -2425,8 +2425,8 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   delete_task:"confirm",complete_task:"confirm",archive_task:"confirm",create_routine:"confirm",update_routine:"confirm",pause_routine:"confirm",resume_routine:"confirm",delete_routine:"confirm",create_chat_reminder:"confirm",
   update_feed_preferences:"confirm",update_assistant_behavior:"confirm",create_standing_intent:"confirm",propose_expectation:"confirm",propose_commitment:"confirm",
   propose_project_claim:"confirm",propose_skill:"confirm",
-  // Office only (office-tools.mjs): always a card the member confirms.
-  create_planner_task:"confirm",save_to_desktop:"confirm"
+  // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
+  create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -3856,6 +3856,8 @@ pregunta cuál.`;
         continue;
       }
       if(["search_generated_artifacts","search_work","search_work_threads","read_work_file","analyze_project_source","compare_project_source","consult_sofia"].includes(call.name))sourceTainted=true;
+      // Office: task titles and file names come from colleagues: data for this turn, never her own memory.
+      if(call.name==="read_project_changes")sourceTainted=true;
       if(mode==="deny"){
         outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify({status:"blocked_by_policy"})});
         continue;
@@ -3982,6 +3984,10 @@ pregunta cuál.`;
             :"Todavía no está aplicado: Gari lo confirma en la tarjeta. No digas que está hecho.",
           ...(directOverlaps.length&&directAuthorizedIds.includes(String(proposalForReview.request_id))?{overlaps:directOverlaps}:{})
         })});
+      }else if(call.name==="read_project_changes"){
+        // What changed in the member's projects, read with the member's own session (RLS: project teams only).
+        const result=await readProjectChanges(supabaseClient(req),args,{me:assistantUserId});
+        outputs.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(result)});
       }else if(call.name==="read_contextual_autonomy"){
         const sb=supabaseClient(req);
         const result=sb?await sb.rpc('minds_get_contextual_autonomy'):{error:{message:'unavailable'}};
