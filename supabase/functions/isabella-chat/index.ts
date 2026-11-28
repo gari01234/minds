@@ -27,6 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal} from "../_shared/office-tools.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
 import {MAX_COMPOSED_SKILLS,SKILL_RUNTIME_VERSION,composeSkillTrace,normalizeSkillRecord,normalizeSkillSlug,normalizeSkillTrace,skillLoadEnvelope,skillPromptSummary,type SkillManifestV1} from "../_shared/skill-registry.ts";
@@ -458,6 +459,10 @@ function safeArgs(call: any) {
 }
 
 function proposalFromTool(name: string, a: any) {
+  // Office (28.11.2026): a task in the Planner of a project, or a file or text for its Desktop; names are
+  // resolved with the member's own client in bindPlannerProposal and bindDesktopProposal.
+  if (name === "create_planner_task") return plannerProposal(a);
+  if (name === "save_to_desktop") return desktopProposal(a);
   const base = {
     temporal_grounding:a.temporal_grounding??null,
     target_id: a.target_id || null,
@@ -2419,7 +2424,9 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   create_event:"confirm",update_event:"confirm",delete_event:"confirm",create_task:"confirm",update_task:"confirm",
   delete_task:"confirm",complete_task:"confirm",archive_task:"confirm",create_routine:"confirm",update_routine:"confirm",pause_routine:"confirm",resume_routine:"confirm",delete_routine:"confirm",create_chat_reminder:"confirm",
   update_feed_preferences:"confirm",update_assistant_behavior:"confirm",create_standing_intent:"confirm",propose_expectation:"confirm",propose_commitment:"confirm",
-  propose_project_claim:"confirm",propose_skill:"confirm"
+  propose_project_claim:"confirm",propose_skill:"confirm",
+  // Office only (office-tools.mjs): always a card the member confirms.
+  create_planner_task:"confirm",save_to_desktop:"confirm"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -3632,6 +3639,8 @@ pregunta cuál.`;
   ]).filter((t:any)=>routineReviewSupported||!routineMutationTools.has(String(t.name||"")));
   if(assistantProfile.multi_user){
     tools.splice(0,tools.length,...profileTools(tools,assistantProfile.id,assistantOwner,assistantIdentity?.name||null));
+    // Office (28.11.2026): what she may write in the Office, always as a proposal (office-tools.mjs).
+    if(assistantProfile.id==="office"&&!background)tools.push(...(OFFICE_TOOLS as any[]));
   }
   const toolProposals:any[]=[];
   const temporalGroundingIssues:string[]=[];
@@ -3684,7 +3693,10 @@ pregunta cuál.`;
     system+(scheduleAssessment?"\nPara una evaluación de agenda por días, consulta search_calendar con el intervalo pertinente antes de concluir, distingue eventos de tareas y no inventes ocupaciones. Si faltan datos, indica el límite.":""));
   // Same relationship contract for Romy (review 08.11.2026); profileInstructions adapts the names.
   const safeModelInstructions=modelInstructions;
-  const providerInstructions=profileInstructions(safeModelInstructions,assistantProfile.id,assistantOwner,assistantIdentity);
+  // Office: the rules for what she may write go with the tools, only in turns that have them (office-tools.mjs).
+  const officeToolRules=assistantProfile.id==="office"&&tools.some((t:any)=>OFFICE_TOOL_NAMES.has(String(t?.name||"")))
+    ?"\n\n"+OFFICE_TOOL_RULES:"";
+  const providerInstructions=profileInstructions(safeModelInstructions,assistantProfile.id,assistantOwner,assistantIdentity)+officeToolRules;
   const turnText=effectiveMessage;
   const continuationEvidence=verifiedContinuation?boundedContinuationEvidence({
     sourceMessage:verifiedContinuation.source_message,question:verifiedContinuation.question,
@@ -3829,7 +3841,8 @@ pregunta cuál.`;
       usedTools.push(String(call.name||""));
       // Defense in depth: excluded Office capabilities cannot execute even if
       // a provider returned an unadvertised function call.
-      if(assistantProfile.multi_user&&!officeToolAllowed({type:"function",name:call.name})){
+      if((assistantProfile.multi_user&&!officeToolAllowed({type:"function",name:call.name}))||
+         (assistantProfile.id!=="office"&&OFFICE_TOOL_NAMES.has(String(call.name||"")))){
         outputs.push({type:"function_call_output",call_id:call.call_id,
           output:JSON.stringify({status:"capability_unavailable_for_profile"})});
         continue;
@@ -3848,6 +3861,12 @@ pregunta cuál.`;
         continue;
       }
       let rawProposal:any=proposalFromTool(call.name,args);
+      if(rawProposal?.kind==="planner_task"||rawProposal?.kind==="desktop_file"){
+        // Project, bucket, person, folder and file as the member can see them; anything unclear goes back to her as options.
+        const bound=await (rawProposal.kind==="planner_task"?bindPlannerProposal:bindDesktopProposal)(supabaseClient(req),rawProposal);
+        if(bound.status!=="ok"){outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(bound)});continue;}
+        rawProposal=bound.proposal;
+      }
       if(rawProposal?.kind==="routine"&&rawProposal.action!=="create"){
         if(!routineReviewSupported){
           outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify({status:"client_update_required",guidance:"Reload MINDS to review routine changes. Do not create a replacement routine."})});continue;
