@@ -6,7 +6,7 @@
 // bucket, person) are resolved here against what the member can read; anything unclear goes back to the model as
 // candidates to ask about, never as a guess.
 
-export const OFFICE_TOOL_NAMES = Object.freeze(new Set(["create_planner_task", "save_to_desktop"]));
+export const OFFICE_TOOL_NAMES = Object.freeze(new Set(["create_planner_task", "save_to_desktop", "read_project_changes"]));
 
 export const OFFICE_TOOLS = Object.freeze([
   {
@@ -38,10 +38,21 @@ export const OFFICE_TOOLS = Object.freeze([
       title: { type: "string", description: "For a text: its title; it becomes the file name." },
       text: { type: "string", description: "For a text: the full content in Markdown." }
     }, required: ["project"] }
+  },
+  {
+    type: "function",
+    name: "read_project_changes",
+    description: "Read what changed recently in the member's Office projects (Planner tasks, the Terminplan, the lists, the Desktop): what, who and when, including what a tool's AI wrote. Read-only.",
+    strict: false,
+    parameters: { type: "object", properties: {
+      project: { type: "string", description: "Optional: project name or number; leave out for all of the member's projects." },
+      days: { type: "number", description: "How far back, 1 to 30 days (default 7)." },
+      area: { type: "string", enum: ["planner", "terminplan", "liste", "desktop"], description: "Optional: only this area." }
+    } }
   }
 ]);
 
-export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.";
+export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.\nOFFICE · CAMBIOS: read_project_changes muestra qué cambió en los proyectos de la persona (Planner, Terminplan, listas, Desktop), quién y cuándo, también lo que escribieron las IAs de las herramientas. Úsalo cuando pregunte qué ha pasado y antes de proponer un cambio en un proyecto, para partir del estado actual. No lo recites entero: di lo que importa.";
 
 const clip = (value, max) => String(value ?? "").replace(/\s+/gu, " ").trim().slice(0, max);
 const rawDate = value => (value == null ? "" : String(value).trim());
@@ -254,4 +265,152 @@ export async function bindDesktopProposal(sb, p) {
     file_name: desktopFileName(p.file_name || p.title || "Notiz", "text/markdown"),
     source: "text", mime_type: "text/markdown", text: p.text
   } };
+}
+
+// ---------- What changed in the projects (office_projekt_ereignisse, written by database triggers) ----------
+// The Office database notes every change of a project as a short event, whoever made it. Changes of the same thing by
+// the same person within 10 minutes are one event (the first «alt», the last «neu»), so something set back reads as
+// «alt» = «neu» and is left out here. Many things at once (a template, a folder of files) are one event with anzahl.
+const BEREICH = Object.freeze({ planner: "Planner", terminplan: "Terminplan", liste: "Liste", desktop: "Desktop" });
+const FELD = Object.freeze({ faellig: "fällig", start: "Start", status: "Status", zustaendig: "zuständig", spalte: "Spalte",
+  titel: "Titel", ordner: "Ordner", name: "Name", wieder_offen: "wieder offen", archiviert: "archiviert" });
+const WORK_STATUS = Object.freeze({ not_started: "nicht begonnen", in_progress: "in Arbeit", waiting: "wartet", completed: "erledigt" });
+const NOUN = Object.freeze({ planner: "Aufgaben", desktop: "Dateien", liste: "Zeilen" });
+const AREAS = Object.freeze(["planner", "terminplan", "liste", "desktop"]);
+const EVENT_COLUMNS = "id,project_id,bereich,art,titel,details,quelle,wer,anzahl,created_at,updated_at";
+
+/** A value as people read it: 2026-12-12 → 12.12.2026, true → ja, a status code → its German word. */
+function shown(v) {
+  if (v === null || v === undefined || v === "") return "–";
+  if (typeof v === "boolean") return v ? "ja" : "nein";
+  if (typeof v === "object") return clip(JSON.stringify(v), 80);
+  const s = String(v);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/u.exec(s);
+  return iso ? iso[3] + "." + iso[2] + "." + iso[1] : clip(WORK_STATUS[s] || s, 80);
+}
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const isChange = x => !!x && typeof x === "object" && !Array.isArray(x) && ("alt" in x || "neu" in x);
+const step = x => x && typeof x === "object" ? { start: x.start ?? null, end: x.end ?? null, name: x.name ?? null, status: x.status ?? null } : null;
+const span = x => x && typeof x === "object" ? [x.start, x.end].filter(Boolean).map(shown).filter((v, i, a) => a.indexOf(v) === i).join("–") : "";
+const firstName = name => String(name || "").trim().split(/\s+/u)[0] || "";
+const quoted = v => "«" + clip(v, 120) + "»";
+
+/** Who did it, from the reader's point of view. */
+function author(e, people, me) {
+  const name = e.wer && people[e.wer];
+  if (e.quelle === "ki") return e.wer && e.wer === me ? "KI, von dir bestätigt" : name ? "KI, bestätigt von " + name : "KI";
+  if (e.wer && e.wer === me) return "du";
+  if (name) return name;
+  return e.quelle === "system" ? "System" : "jemand";
+}
+
+function terminplanText(d) {
+  const keys = Object.keys(d).filter(k => k !== "_weitere" && d[k] && typeof d[k] === "object" && !same(step(d[k].alt), step(d[k].neu)));
+  const more = (Number(d._weitere) || 0) + Math.max(0, keys.length - 6);
+  if (!keys.length && !more) return null;
+  const parts = keys.slice(0, 6).map(k => {
+    const x = d[k], name = quoted(x.name || x.neu?.name || x.alt?.name || "Vorgang");
+    if (!x.alt) return name + " neu (" + span(x.neu) + ")";
+    if (!x.neu) return name + " entfällt";
+    const moved = span(x.alt) !== span(x.neu) ? " " + span(x.alt) + " → " + span(x.neu) : "";
+    const renamed = x.alt.name && x.neu.name && x.alt.name !== x.neu.name ? " (vorher " + quoted(x.alt.name) + ")" : "";
+    const status = (x.alt.status || "") !== (x.neu.status || "") ? " Status " + shown(x.alt.status) + " → " + shown(x.neu.status) : "";
+    return name + (moved + renamed + status || " geändert");
+  });
+  if (!parts.length) return more + " Vorgänge geändert";
+  return parts.join("; ") + (more ? "; und " + more + " weitere" : "");
+}
+
+/** One readable German line per event, for the model and for the morning message; null when nothing is left to say
+ * (everything set back). Pure. */
+export function formatEreignis(e, { projects = {}, people = {}, me = null, timeZone = "Europe/Berlin" } = {}) {
+  if (!e || typeof e !== "object") return null;
+  const at = new Date(e.updated_at || e.created_at || "");
+  const when = Number.isNaN(at.getTime()) ? "" : at.toLocaleString("de-DE", { timeZone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const d = e.details && typeof e.details === "object" && !Array.isArray(e.details) ? e.details : {};
+  const count = Math.max(1, Math.round(Number(e.anzahl) || 1));
+  let what;
+  if (e.bereich === "terminplan") {
+    what = terminplanText(d);
+  } else {
+    const verb = { neu: e.bereich === "desktop" ? "abgelegt" : "neu", geaendert: "geändert", erledigt: "erledigt", geloescht: "gelöscht" }[e.art] || "geändert";
+    const zeile = typeof d.zeile === "string" && d.zeile.trim() ? d.zeile.trim() : null;
+    if (count > 1) {
+      const names = [zeile || e.titel, ...(Array.isArray(d.weitere) ? d.weitere : [])].filter(Boolean).slice(0, 3);
+      const list = e.bereich === "liste" ? String(e.titel || "").replace(/ Nr \d+$/u, "") + ": " : "";
+      const folder = e.bereich === "desktop" && typeof d.ordner === "string" ? " (Ordner " + clip(d.ordner, 80) + ")" : "";
+      what = list + count + " " + (NOUN[e.bereich] || "Einträge") + " " + verb + folder + ": " + names.map(quoted).join(", ")
+        + (count > names.length ? " und " + (count - names.length) + " weitere" : "");
+    } else {
+      const entries = Object.entries(d).filter(([k]) => k !== "zeile" && k !== "weitere");
+      const changes = entries.filter(([, x]) => isChange(x) && !same(x.alt, x.neu));
+      if (e.art === "geaendert" && !changes.length) return null;
+      const info = (e.art === "geaendert" ? changes : entries.filter(([, x]) => !isChange(x))).slice(0, 6)
+        .map(([k, x]) => isChange(x) ? (FELD[k] || k) + " " + shown(x.alt) + " → " + shown(x.neu) : (FELD[k] || k) + " " + shown(x));
+      what = quoted(String(e.titel || "") + (zeile ? ": " + zeile : "")) + " " + verb + (info.length ? " (" + info.join("; ") + ")" : "");
+    }
+  }
+  if (!what) return null;
+  return [when, projects[e.project_id] || "", BEREICH[e.bereich] || "", author(e, people, me) + ": " + what].filter(Boolean).join(" · ");
+}
+
+async function labelsFor(sb, list, known = null) {
+  const projectIds = [...new Set(list.map(x => x.project_id).filter(Boolean))];
+  const ids = [...new Set(list.map(x => x.wer).filter(Boolean))];
+  const [ps, ms] = await Promise.all([
+    known ? { data: known } : projectIds.length ? sb.from("office_projects").select("id,number,name").in("id", projectIds) : { data: [] },
+    ids.length ? sb.from("office_members").select("user_id,display_name").in("user_id", ids) : { data: [] }
+  ]);
+  return {
+    projects: Object.fromEntries((ps?.data || []).map(x => [x.id, projectLabel(x)])),
+    people: Object.fromEntries((ms?.data || []).map(x => [x.user_id, firstName(x.display_name)]))
+  };
+}
+
+/**
+ * Recent events the member may read (RLS: the teams of their active projects), as readable lines. Member's own client.
+ * @param {any} sb @param {any} a @param {{me?:string|null,now?:number}} [o]
+ */
+export async function readProjectChanges(sb, a = {}, { me = null, now = Date.now() } = {}) {
+  if (!sb) return { status: "unavailable" };
+  const days = Math.max(1, Math.min(30, Math.round(Number(a?.days) || 7)));
+  let project = null;
+  if (clip(a?.project, 120)) {
+    const found = await resolveProject(sb, clip(a.project, 120));
+    if (found.status !== "ok") return found;
+    project = found.project;
+  }
+  const area = AREAS.includes(a?.area) ? a.area : null;
+  let q = sb.from("office_projekt_ereignisse").select(EVENT_COLUMNS).gte("updated_at", new Date(now - days * 86400000).toISOString());
+  if (project) q = q.eq("project_id", project.id);
+  if (area) q = q.eq("bereich", area);
+  const rows = await q.order("updated_at", { ascending: false }).limit(60);
+  if (rows.error) return { status: "changes_unavailable" };
+  const list = rows.data || [];
+  const labels = await labelsFor(sb, list);
+  const changes = list.map(e => formatEreignis(e, { ...labels, me })).filter(Boolean).slice(0, 40);
+  return { status: "ok", days, project: project ? projectLabel(project) : null, area, count: changes.length,
+    ...(list.length >= 60 ? { more: "Only the most recent are listed; narrow by project or area for more." } : {}), changes };
+}
+
+/**
+ * For the morning message: what others (people, or an AI working for them) changed in the member's projects since a
+ * moment. Runs with the service client, so it reads only the active projects whose team the member belongs to.
+ * @param {any} sb @param {string} userId @param {string} sinceIso @param {number} [limit]
+ */
+export async function changesForPresence(sb, userId, sinceIso, limit = 8) {
+  if (!sb || !userId || !sinceIso) return [];
+  const teams = await sb.from("office_project_members").select("project_id").eq("user_id", userId).limit(200);
+  const teamIds = (teams?.data || []).map(x => x.project_id).filter(Boolean);
+  if (teams?.error || !teamIds.length) return [];
+  const active = await sb.from("office_projects").select("id,number,name").in("id", teamIds).eq("status", "aktiv");
+  const projects = active?.error ? [] : active?.data || [];
+  if (!projects.length) return [];
+  const rows = await sb.from("office_projekt_ereignisse").select(EVENT_COLUMNS).in("project_id", projects.map(x => x.id))
+    .gte("updated_at", sinceIso).order("updated_at", { ascending: false }).limit(60);
+  if (rows?.error) return [];
+  const list = (rows.data || []).filter(e => e.wer !== userId);
+  if (!list.length) return [];
+  const labels = await labelsFor(sb, list, projects);
+  return list.map(e => formatEreignis(e, { ...labels, me: userId })).filter(Boolean).slice(0, Math.max(1, Math.min(20, limit)));
 }
