@@ -95,6 +95,9 @@
     const when=naturalDayOffice(p.date),action=String(p.action||'create');
     if(p.kind==='task'&&action==='create')return 'Vorschlag: Aufgabe «'+(title||'neue Aufgabe')+'»'+(when?' für '+when:'')+' hinzufügen · Bestätigung ausstehend.';
     if(p.kind==='event'&&action==='create')return 'Vorschlag: Termin «'+(title||'neuer Termin')+'»'+(when?' für '+when:'')+' eintragen · Bestätigung ausstehend.';
+    // Office (28.11.2026): a task in the Planner of a project, seen by the project team.
+    if(p.kind==='planner_task'){const due=naturalDayOffice(p.due_date);
+      return 'Vorschlag: Planner-Aufgabe «'+(title||'neue Aufgabe')+'»'+(p.project?' in '+String(p.project).slice(0,80):'')+(due?', fällig '+due:'')+' · Bestätigung ausstehend.';}
     return 'Vorschlag: '+(title?'«'+title+'»':'Eintrag')+' ändern'+(when?' für '+when:'')+' · Bestätigung ausstehend.';
   }
   // System voice, not Isabella's (Phase 1, step 3): the app reports what is pending or saved.
