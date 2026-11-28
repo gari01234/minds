@@ -26,15 +26,15 @@ const DB={office_projects:PROJECTS,
   office_members:[{user_id:'u1',display_name:'Edgar Martínez',is_active:true},{user_id:'u2',display_name:'Antonia Beispiel',is_active:true},{user_id:'u3',display_name:'Yvonne Muster',is_active:true}]};
 
 test('the tool exists only as an Office tool, always as a card, and the rules say so',()=>{
-  assert.deepEqual(OFFICE_TOOLS.map(t=>t.name),['create_planner_task']);
+  assert.deepEqual(OFFICE_TOOLS.map(t=>t.name),['create_planner_task','save_to_desktop']);
   assert.ok(OFFICE_TOOL_NAMES.has('create_planner_task'));
   assert.deepEqual(OFFICE_TOOLS[0].parameters.required,['project','title']);
   assert.match(OFFICE_TOOL_RULES,/Siempre es una propuesta que la persona confirma/);
   assert.match(OFFICE_TOOL_RULES,/pregunta en lugar de adivinar/);
-  assert.match(chat,/create_planner_task:"confirm"/);
+  assert.match(chat,/create_planner_task:"confirm",save_to_desktop:"confirm"/);
   assert.match(chat,/if\(assistantProfile\.id==="office"&&!background\)tools\.push\(\.\.\.\(OFFICE_TOOLS as any\[\]\)\);/,'never in background turns, never in Window');
   assert.match(chat,/\(assistantProfile\.id!=="office"&&OFFICE_TOOL_NAMES\.has\(String\(call\.name\|\|""\)\)\)/,'Window refuses an unadvertised call');
-  assert.match(chat,/if\(rawProposal\?\.kind==="planner_task"\)\{[\s\S]{0,200}const bound=await bindPlannerProposal\(supabaseClient\(req\),rawProposal\);/);
+  assert.match(chat,/if\(rawProposal\?\.kind==="planner_task"\|\|rawProposal\?\.kind==="desktop_file"\)\{[\s\S]{0,200}const bound=await \(rawProposal\.kind==="planner_task"\?bindPlannerProposal:bindDesktopProposal\)\(supabaseClient\(req\),rawProposal\);/);
   assert.match(chat,/const officeToolRules=assistantProfile\.id==="office"&&tools\.some\(\(t:any\)=>OFFICE_TOOL_NAMES\.has\(String\(t\?\.name\|\|""\)\)\)/);
   assert.match(chat,/profileInstructions\(safeModelInstructions,assistantProfile\.id,assistantOwner,assistantIdentity\)\+officeToolRules;/);
 });

@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal} from "../_shared/office-tools.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
 import {MAX_COMPOSED_SKILLS,SKILL_RUNTIME_VERSION,composeSkillTrace,normalizeSkillRecord,normalizeSkillSlug,normalizeSkillTrace,skillLoadEnvelope,skillPromptSummary,type SkillManifestV1} from "../_shared/skill-registry.ts";
@@ -459,8 +459,10 @@ function safeArgs(call: any) {
 }
 
 function proposalFromTool(name: string, a: any) {
-  // Office (28.11.2026): a task in the Planner of a project; names are resolved in bindPlannerProposal.
+  // Office (28.11.2026): a task in the Planner of a project, or a file or text for its Desktop; names are
+  // resolved with the member's own client in bindPlannerProposal and bindDesktopProposal.
   if (name === "create_planner_task") return plannerProposal(a);
+  if (name === "save_to_desktop") return desktopProposal(a);
   const base = {
     temporal_grounding:a.temporal_grounding??null,
     target_id: a.target_id || null,
@@ -2424,7 +2426,7 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   update_feed_preferences:"confirm",update_assistant_behavior:"confirm",create_standing_intent:"confirm",propose_expectation:"confirm",propose_commitment:"confirm",
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): always a card the member confirms.
-  create_planner_task:"confirm"
+  create_planner_task:"confirm",save_to_desktop:"confirm"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -3859,9 +3861,9 @@ pregunta cuál.`;
         continue;
       }
       let rawProposal:any=proposalFromTool(call.name,args);
-      if(rawProposal?.kind==="planner_task"){
-        // Project, bucket and person as the member can see them; anything unclear goes back to her as options.
-        const bound=await bindPlannerProposal(supabaseClient(req),rawProposal);
+      if(rawProposal?.kind==="planner_task"||rawProposal?.kind==="desktop_file"){
+        // Project, bucket, person, folder and file as the member can see them; anything unclear goes back to her as options.
+        const bound=await (rawProposal.kind==="planner_task"?bindPlannerProposal:bindDesktopProposal)(supabaseClient(req),rawProposal);
         if(bound.status!=="ok"){outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(bound)});continue;}
         rawProposal=bound.proposal;
       }

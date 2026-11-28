@@ -19,4 +19,16 @@ Gari (28.11.2026, 23:25): «Que pueda escribir: guardar en el Desktop, añadir f
 - **Línea de la app (`turn-integrity.js`, solo Office):** «Vorschlag: Planner-Aufgabe «…» in … , fällig … · Bestätigung ausstehend.»
 - `create_task` sigue siendo para las tareas propias.
 
-Siguen el Desktop y las listas (el mismo patrón).
+## Desktop (`save_to_desktop`)
+
+- **Dos fuentes, nunca las dos a la vez:**
+  - un archivo que ella generó (`artifact_id`, de `minds_artifacts`; solo los suyos, por RLS);
+  - un texto de la conversación (`title` + `text`), que se guarda como documento Markdown, hasta 60 000 caracteres.
+- **Dónde:** el proyecto (nombre o número) y, si se nombra, una carpeta de su Desktop. Sin carpeta va arriba del todo.
+- **Nombre del archivo:** legible, sin barras ni caracteres de control, con la extensión que corresponde al tipo, hasta 120 caracteres.
+- **Propuesta:** `{kind:"desktop_file", action:"create", project_id, project, folder_id, folder, file_name, source:"artifact"|"text", artifact_id?, artifact_path?, mime_type, text?}`.
+- **Quién escribe:** la app copia el archivo (o el texto) al almacenamiento del Desktop con la sesión del miembro y lo registra en `minds_work_files`. Después el Desktop lo indexa como cualquier subida.
+
+## Listas
+
+Van con el especialista de Projektdokumente (paso 3), que conoce las columnas de cada lista y las valida. Así no se duplica esa lógica en el motor.
