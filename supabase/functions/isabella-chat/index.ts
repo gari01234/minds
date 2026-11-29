@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -465,6 +465,7 @@ function proposalFromTool(name: string, a: any) {
   if (name === "create_planner_task") return plannerProposal(a);
   if (name === "save_to_desktop") return desktopProposal(a);
   if (name === "note_wish") return wishProposal(a);
+  if (name === "propose_list_rows") return listProposal(a);
   const base = {
     temporal_grounding:a.temporal_grounding??null,
     target_id: a.target_id || null,
@@ -2428,7 +2429,7 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   update_feed_preferences:"confirm",update_assistant_behavior:"confirm",create_standing_intent:"confirm",propose_expectation:"confirm",propose_commitment:"confirm",
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
-  create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm"
+  create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm",propose_list_rows:"confirm"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -3881,6 +3882,17 @@ pregunta cuál.`;
       if(rawProposal?.kind==="planner_task"||rawProposal?.kind==="desktop_file"){
         // Project, bucket, person, folder and file as the member can see them; anything unclear goes back to her as options.
         const bound=await (rawProposal.kind==="planner_task"?bindPlannerProposal:bindDesktopProposal)(supabaseClient(req),rawProposal);
+        if(bound.status!=="ok"){outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(bound)});continue;}
+        rawProposal=bound.proposal;
+      }
+      if(rawProposal?.kind==="list_rows"){
+        // The Projektdokumente specialist prepares the rows (columns, rows already there, sources), as the member.
+        const auth=req.headers.get("Authorization")||"";
+        let apikey=Deno.env.get("SUPABASE_ANON_KEY")||"";
+        try{apikey=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}")?.default||apikey}catch{}
+        const bound=await bindListProposal(supabaseClient(req),rawProposal,{
+          delegate:(body:unknown)=>callOfficeFunction({url:Deno.env.get("SUPABASE_URL")||"",authorization:auth,apikey},"office-dokumente-ai",body),
+          quelle:"Gespräch mit "+String(assistantIdentity?.name||"dem KI-Assistenten")});
         if(bound.status!=="ok"){outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(bound)});continue;}
         rawProposal=bound.proposal;
       }
