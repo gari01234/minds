@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -466,6 +466,9 @@ function proposalFromTool(name: string, a: any) {
   if (name === "save_to_desktop") return desktopProposal(a);
   if (name === "note_wish") return wishProposal(a);
   if (name === "propose_list_rows") return listProposal(a);
+  // Anfragen (29.11.2026): ask a colleague through her assistant, or answer one; both are cards the member confirms.
+  if (name === "send_anfrage") return anfrageProposal(a);
+  if (name === "answer_anfrage") return anfrageAntwortProposal(a);
   const base = {
     temporal_grounding:a.temporal_grounding??null,
     target_id: a.target_id || null,
@@ -2429,7 +2432,8 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   update_feed_preferences:"confirm",update_assistant_behavior:"confirm",create_standing_intent:"confirm",propose_expectation:"confirm",propose_commitment:"confirm",
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
-  create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm",propose_list_rows:"confirm"
+  create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm",propose_list_rows:"confirm",
+  send_anfrage:"confirm",answer_anfrage:"confirm"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -3101,6 +3105,9 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void){
   // manager de todo»).
   const officeChangesPending=assistantProfile.multi_user&&!background&&assistantUserId
     ?recentProjectChanges(supabaseClient(req),assistantUserId).catch(()=>[]):Promise.resolve([]);
+  // Office: requests from colleagues to the member, and answers to the member's own (29.11.2026, «Anfragen»).
+  const officeAnfragenPending=assistantProfile.multi_user&&!background&&assistantUserId
+    ?anfragenFuerKontext(supabaseClient(req),assistantUserId).catch(()=>null):Promise.resolve(null);
   const [recentDb, recalled, activity, semantic, proposalFeedback, entityMemory, skills, modelClaims, modelPolicy, standingIntents, expectations, commitments, routedWork, routedSofia, memoryCheckpoint] = await Promise.all([
     ownMainChat||exposureScope.key===tentativeScope?early.history:recentConversation(req,effectiveMessage,currentWorkThread?.conversation_id||null,exposureScope.key,!currentWorkThread),
     fastAgenda?Promise.resolve([]):longTermRecall(req,effectiveMessage,budget.lexical,exposureScope.key,explicitCrossScope,run?.id||null),
@@ -3337,6 +3344,7 @@ El contexto variable relevante se adjunta al turno actual bajo CONTEXTO PRIVADO.
   const consolidated=await consolidatedPending;
   const radar=await radarPending;
   const officeChanges=await officeChangesPending;
+  const officeAnfragen=await officeAnfragenPending;
   const dynamicContext=JSON.stringify({
     relationship_policy_version:ISABELLA_RELATIONSHIP_POLICY_VERSION,
     memoria_de_isabella:consolidated,
@@ -3381,6 +3389,7 @@ El contexto variable relevante se adjunta al turno actual bajo CONTEXTO PRIVADO.
     active_mission_runs:activeMissionRuns||[],
     routed_work_context:routedWork,
     ...(officeChanges.length?{cambios_en_proyectos:officeChanges}:{}),
+    ...(officeAnfragen?{anfragen:officeAnfragen}:{}),
     routed_sofia_context:routedSofia,
     memory_checkpoint:memoryCheckpoint,
     recalled_memory:recalled||[],
@@ -3882,6 +3891,12 @@ pregunta cuál.`;
       if(rawProposal?.kind==="planner_task"||rawProposal?.kind==="desktop_file"){
         // Project, bucket, person, folder and file as the member can see them; anything unclear goes back to her as options.
         const bound=await (rawProposal.kind==="planner_task"?bindPlannerProposal:bindDesktopProposal)(supabaseClient(req),rawProposal);
+        if(bound.status!=="ok"){outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(bound)});continue;}
+        rawProposal=bound.proposal;
+      }
+      if(rawProposal?.kind==="anfrage"||rawProposal?.kind==="anfrage_antwort"){
+        // The colleague and project (or the request answered) as the member can see them; unclear goes back as options.
+        const bound=await (rawProposal.kind==="anfrage"?bindAnfrageProposal:bindAnfrageAntwort)(supabaseClient(req),rawProposal,{me:assistantUserId});
         if(bound.status!=="ok"){outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(bound)});continue;}
         rawProposal=bound.proposal;
       }

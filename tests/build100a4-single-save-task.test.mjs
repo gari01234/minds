@@ -125,7 +125,7 @@ test('PWA pins both changed scripts and rotates one coherent cache',()=>{
  for(const pin of ['app.js?v=151','task-detail.js?v=5']){
   assert.ok(html.includes(pin),'HTML '+pin);assert.ok(sw.includes(pin),'SW '+pin);
  }
- assert.match(sw,/isabella-shell-v200/);
+ assert.match(sw,/isabella-shell-v201/);
  assert.match(app,/void window\.MINDS_TASK_DETAIL\.open\(\{date,projectKey:draft\.projectKey\|\|null,/);
  assert.doesNotMatch(app,/MINDS_TASK_DETAIL\.createQuick\(/);
 });
