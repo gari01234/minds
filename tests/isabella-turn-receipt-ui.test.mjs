@@ -59,8 +59,8 @@ test("full browser chat shows and persists review actions from typed result",()=
  assert.match(app,/data-review-message/);
  assert.match(app,/confirmProposals\(items\)/);
  assert.match(app,/finalizeInlineReview\(/);
- assert.ok(html.indexOf("turn-integrity.js?v=10")>0&&html.indexOf("turn-integrity.js?v=10")<html.indexOf("app.js?v=150"));
- assert.match(sw,/isabella-shell-v199/);
+ assert.ok(html.indexOf("turn-integrity.js?v=10")>0&&html.indexOf("turn-integrity.js?v=10")<html.indexOf("app.js?v=151"));
+ assert.match(sw,/isabella-shell-v200/);
  assert.match(sw,/turn-integrity\.js\?v=10/);
 });
 test("receipt validation is independent of magic Spanish correction phrases",()=>{

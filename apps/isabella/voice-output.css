@@ -7,10 +7,49 @@
 
 /* Live has its own button next to the microphone, like Claude (28.11.2026): the microphone dictates, the sound wave talks. */
 
-/* Live inside the chat (V2, 28.11.2026): a sheet above the composer; the chat stays visible and fills as you talk. */
-.live-sheet{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));width:min(560px,calc(100vw - 24px));height:min(540px,calc(100dvh - 130px));
-  background:var(--m-paper,#fff);border:1px solid var(--m-border,#e3e3e3);border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.16);z-index:70;display:flex;flex-direction:column;overflow:hidden}
-.live-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px 2px 18px}
-.live-sheet-title{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--m-ink-soft,#6b6b6b)}
-.live-sheet[data-state="active"] .live-sheet-title::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--m-error,#d33);margin-right:8px;vertical-align:1px}
-.live-frame{flex:1;width:100%;border:0;background:var(--m-paper,#fff)}
+/* Voice inside the chat (29.11.2026), like ChatGPT and Claude: the message field becomes the voice bar; what is said
+   shows under the conversation while it is said. No sheet, no player. */
+.composer-wrap.voice-on>.composer,.composer-wrap.voice-on>.chat-reply-preview,.composer-wrap.voice-on>.chat-attachment-preview{display:none!important}
+.voice-bar{position:relative;display:flex;align-items:center;gap:8px;min-height:58px;padding:7px 7px 7px 16px;border:1px solid var(--m-border,#e7e7e9);border-radius:28px;background:var(--m-paper,#fff);box-shadow:0 10px 32px rgba(0,0,0,.05)}
+.voice-bar.hidden{display:none}
+.voice-bar-wave{display:inline-flex;align-items:center;gap:3px;height:24px;flex:none}
+.voice-bar-wave i{display:block;width:3px;height:8px;border-radius:2px;background:var(--m-ink-faint,#b5b5b5);transition:background .2s}
+.voice-bar[data-state="listening"] .voice-bar-wave i{background:var(--m-ink,#171717);animation:voice-breathe 1.8s ease-in-out infinite}
+.voice-bar[data-state="speaking"] .voice-bar-wave i{background:var(--m-ink,#171717);animation:voice-talk .55s ease-in-out infinite alternate}
+.voice-bar[data-state="thinking"] .voice-bar-wave i,.voice-bar[data-state="connecting"] .voice-bar-wave i{animation:voice-wait 1.2s ease-in-out infinite}
+.voice-bar-wave i:nth-child(2){animation-delay:.12s!important}.voice-bar-wave i:nth-child(3){animation-delay:.24s!important}
+.voice-bar-wave i:nth-child(4){animation-delay:.36s!important}.voice-bar-wave i:nth-child(5){animation-delay:.48s!important}
+@keyframes voice-breathe{0%,100%{height:6px}50%{height:12px}}
+@keyframes voice-talk{from{height:6px}to{height:22px}}
+@keyframes voice-wait{0%,100%{opacity:.35}50%{opacity:1}}
+.voice-bar-status{flex:1;min-width:0;font-size:15px;color:var(--m-ink-soft,#6b6b6b);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voice-bar-icon{flex:none;width:42px;height:42px;border:0;border-radius:50%;background:var(--m-surface,#f6f6f6);color:var(--m-ink,#171717);display:grid;place-items:center;cursor:pointer}
+.voice-bar-icon svg{display:block}
+.voice-bar-mute .voice-bar-slash{display:none}
+.voice-bar.is-muted .voice-bar-mute{background:var(--m-ink,#171717);color:var(--m-paper,#fff)}
+.voice-bar.is-muted .voice-bar-mute .voice-bar-slash{display:inline}
+.voice-bar-end{flex:none;height:42px;padding:0 18px;border:0;border-radius:21px;background:var(--m-ink,#171717);color:var(--m-paper,#fff);font-size:15px;font-weight:600;cursor:pointer}
+.voice-bar-sound{flex:none;height:34px;padding:0 12px;border:1px solid var(--m-border,#e3e3e3);border-radius:17px;background:var(--m-paper,#fff);color:var(--m-ink,#171717);font-size:13px;cursor:pointer}
+.voice-bar-sound.hidden{display:none}
+.voice-settings{position:absolute;right:0;bottom:calc(100% + 10px);width:min(340px,calc(100vw - 32px));padding:14px 16px;border:1px solid var(--m-border,#e3e3e3);border-radius:18px;background:var(--m-paper,#fff);box-shadow:0 18px 50px rgba(0,0,0,.14);display:grid;gap:10px;z-index:5}
+.voice-settings.hidden{display:none}
+.voice-settings-row{display:grid;gap:6px;font-size:13px;color:var(--m-ink-soft,#6b6b6b)}
+.voice-settings-row select{height:40px;padding:0 10px;border:1px solid var(--m-border,#e3e3e3);border-radius:12px;background:var(--m-paper,#fff);color:var(--m-ink,#171717);font-size:15px}
+.voice-settings-check{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--m-ink,#171717)}
+.voice-settings-check input{width:18px;height:18px;margin-top:1px;accent-color:#171717}
+.voice-settings-hint,.voice-settings-note{margin:0;font-size:12px;line-height:1.4;color:var(--m-ink-soft,#6b6b6b)}
+.voice-settings-hint.hidden{display:none}
+.voice-live-turns{width:min(100%,600px);margin:0 auto;padding:0 0 8px}
+.voice-live-turns[hidden]{display:none}
+.message.voice-live .voice-live-text::after{content:"";display:inline-block;width:6px;height:6px;margin-left:6px;border-radius:50%;background:currentColor;opacity:.35;vertical-align:middle;animation:voice-wait 1.2s ease-in-out infinite}
+.message.assistant.voice-live{color:var(--m-ink-soft,#6b6b6b)}
+.voice-live-tag{display:block;font-size:11px;letter-spacing:.02em;color:var(--m-ink-faint,#9a9a9a);margin-bottom:2px}
+.voice-review{margin:4px 0 12px;padding:12px 14px;border:1px solid var(--m-border,#e3e3e3);border-radius:16px;background:var(--m-paper,#fff);display:grid;gap:8px}
+.voice-review-label{font-size:13px;color:var(--m-ink-soft,#6b6b6b)}
+.voice-review-text{width:100%;box-sizing:border-box;min-height:58px;padding:10px 12px;border:1px solid var(--m-border,#e3e3e3);border-radius:12px;font:inherit;font-size:15px;resize:vertical}
+.voice-review-actions{display:flex;gap:8px;justify-content:flex-end}
+.voice-review-actions button{height:38px;padding:0 16px;border-radius:19px;font-size:14px;cursor:pointer}
+.voice-review-send{border:0;background:var(--m-ink,#171717);color:var(--m-paper,#fff)}
+.voice-review-drop{border:1px solid var(--m-border,#e3e3e3);background:var(--m-paper,#fff);color:var(--m-ink,#171717)}
+.voice-note{margin:2px 0 10px;font-size:13px;color:var(--m-ink-soft,#6b6b6b);text-align:center}
+@media (prefers-reduced-motion:reduce){.voice-bar-wave i,.message.voice-live .voice-live-text::after{animation:none!important}}

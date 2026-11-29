@@ -113,10 +113,11 @@ test('voice belongs only to the existing canonical chat turn',()=>{
   assert.doesNotMatch(voiceSource,/openai\.com|supabase\.co|fetch\(|localStorage|sessionStorage/);
   assert.match(shell,/id="focusSpeakReply" type="checkbox"/);
   assert.match(shell,/id="micButton"/);
-  // 28.11.2026, like Claude: the microphone dictates, the sound wave next to it opens Live; no link inside dictation.
+  // 28.11.2026, like Claude: the microphone dictates, the sound wave next to it talks; no link inside dictation.
+  // 29.11.2026: the conversation runs inside the chat (live/voice-chat.js); the Live page only if that cannot start.
   assert.doesNotMatch(shell,/id="focusLiveLink"/);
   assert.match(shell,/id="micButton" class="mic" aria-label="Dictar"[^>]*>[\s\S]*?<\/button>\s*<button id="liveButton" class="mic mic-live" type="button" aria-label="Conversar en vivo"/);
-  assert.match(app,/liveButton\.onclick=\(\)=>\{window\.ISABELLA_VOICE_OUTPUT\?\.stop\(\);if\(!openLiveSheet\(\)\)location\.href='\.\/live\/'\}/);
+  assert.match(app,/liveButton\.onclick=\(\)=>\{window\.ISABELLA_VOICE_OUTPUT\?\.stop\(\);if\(!window\.ISABELLA_VOICE_CHAT\?\.start\(\)\)location\.href='\.\/live\/'\}/);
   assert.match(app,/fallbackRec\.lang='es-MX'/);
   assert.match(voiceSource,/voice-speaking/);
   assert.doesNotMatch(shell,/id="voiceStopButton"/);
@@ -125,11 +126,11 @@ test('voice belongs only to the existing canonical chat turn',()=>{
 });
 
 test('PWA includes new scripts and keeps existing transcription and canonical runtime',()=>{
-  for(const src of ["./voice-output.js?v=2","./app.js?v=150","./shell.js?v=112"])
+  for(const src of ["./voice-output.js?v=2","./app.js?v=151","./shell.js?v=113"])
     assert.ok(html.includes(src)&&sw.includes(src),src);
-  assert.ok(html.includes('./voice-output.css?v=5')&&sw.includes('./voice-output.css?v=5'));
-  assert.ok(html.indexOf('voice-output.js?v=2')<html.indexOf('app.js?v=150'));
+  assert.ok(html.includes('./voice-output.css?v=6')&&sw.includes('./voice-output.css?v=6'));
+  assert.ok(html.indexOf('voice-output.js?v=2')<html.indexOf('app.js?v=151'));
   assert.match(app,/ISABELLA_AI\.transcribe\(blob\)/);
   assert.match(app,/window\.ISABELLA_AI\.ask\(/);
-  assert.match(sw,/isabella-shell-v199/);
+  assert.match(sw,/isabella-shell-v200/);
 });

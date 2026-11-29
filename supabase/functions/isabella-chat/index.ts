@@ -4369,6 +4369,13 @@ pregunta cuál.`;
     if(!card||!await persistServerAssistantTurn(req,{...card,metadata:{...card.metadata,durable_status:"completed",review_proposals:toolProposals}}))
       return json({error:"voice_review_delivery_failed",message:voice.voice_review_failed},503);
   }
+  // Office voice in the chat (29.11.2026): the checked answer to a spoken question stays in the conversation, like a
+  // typed one. The Office keeps only what the person says from the voice itself; this is the engine's own reply.
+  if(voiceDelegation&&assistantProfile.multi_user&&browserTurn&&!toolProposals.length&&outcomeReceipt.outcome==="answered"){
+    const row=canonicalAssistantRow({userId:browserTurn.userId,conversationId:browserTurn.conversationId,requestId:clientMessageId,
+      content:reply,scope:exposureScope,sources:webSources,model,author:assistantProfile.assistant_id,outcome:"answered"});
+    if(row)await persistServerAssistantTurn(req,{...row,metadata:{...row.metadata,modality:"voice"}});
+  }
   return json(responsePayload);
 
   }catch(e){const detail=e instanceof Error?e.message:String(e);await finishAgentRun(req,activeRun,"error",{phase_ms:phaseSnapshot(),},detail);return json({error:"chat_failed",message:detail},500)}
