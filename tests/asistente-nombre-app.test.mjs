@@ -33,7 +33,7 @@ test('the page follows the chosen name; until then «KI-Assistent»; never anoth
   assert.equal(nameEl.textContent,'Samantha');
   assert.equal(input.attrs.placeholder,'Nachricht an Samantha …');
   assert.equal(button.attrs['aria-label'],'Live mit Samantha');
-  assert.match(personal,/if\(!session\?\.user\?\.id\)\{identity=\{\};try\{localStorage\.removeItem\(CACHE\)\}catch\{\};applyName\(\);\}/);
+  assert.match(personal,/if\(!session\?\.user\?\.id\)\{identity=\{\};arbeitsweiseFor=null;try\{localStorage\.removeItem\(CACHE\)\}catch\{\};applyName\(\);\}/);
 });
 
 test('Live and the AI client use the chosen name; Live\'s German speaks «du»',()=>{
