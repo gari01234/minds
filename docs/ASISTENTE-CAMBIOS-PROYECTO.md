@@ -62,4 +62,8 @@ Esto solo existe en el perfil `office`. Window no ve la herramienta, y su mensaj
 ## Lo que falta (paso 3)
 
 - **IA del Terminplan:** desde el 29.11 sus cambios aprobados se guardan con `office_terminplan_ki_speichern` y quedan como `ki`, con la petición (Office).
-- **Las otras herramientas:** después vienen Kosten, Produkte y Projektdokumente.
+- **Kostenberechnung y productos del proyecto (29.11):** dos áreas nuevas, `kosten` y `produkte` (migración `office_kosten_produkte_ereignisse` en el Office).
+  - Kostenberechnung: «neu» al crearla; al cambiarla, las posiciones nuevas, cambiadas o borradas (KG, Bezeichnung, Menge, Einheit, EP, Betrag, Stand; hasta 40 con nombre), las Kostengruppen que entfallen o vuelven a estar abiertas y el Kostenstand nuevo. `kostenText` lo lee así: «KG 352 Parkett»: EP 95 → 110; «KG 362 Dach» neu (Betrag 18000); «KG 342» entfällt; Kostenstand 2026-Q3 → 2026-Q4.
+  - Lo que la IA de la Kostenberechnung cambia tras «Prüfen und übernehmen» se guarda con `office_kosten_ki_speichern` y queda como `ki`, con la petición, igual que el Terminplan. La IA trabaja como el asistente de la persona (nombre, «du», forma de trabajar; `_office/assistent-identitaet.mjs` en el Office).
+  - Productos del proyecto (`office_produkt_verwendungen`): vorgesehen, Status (vorgeschlagen → bemustert → freigegeben …), Code, Räume, Menge o Notiz cambiados, quitado; con el nombre del producto y del fabricante.
+- **Las otras listas:** siguen con el especialista de Projektdokumente.
