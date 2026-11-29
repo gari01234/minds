@@ -102,6 +102,9 @@
     // 29.11.2026: her way of working and wishes that need new code.
     if(p.kind==='assistant_preferences')return 'Vorschlag: Arbeitsweise ändern · Bestätigung ausstehend.';
     if(p.kind==='wunsch')return 'Vorschlag: Wunsch «'+String(p.wunsch||'').trim().slice(0,160)+'» notieren · Bestätigung ausstehend.';
+    // 29.11.2026: Anfragen, a request to a colleague or the answer to one.
+    if(p.kind==='anfrage')return 'Vorschlag: Anfrage «'+String(p.titel||'').trim().slice(0,120)+'» an '+String(p.an||'eine Kollegin').slice(0,60)+' · Bestätigung ausstehend.';
+    if(p.kind==='anfrage_antwort')return 'Vorschlag: Antwort auf «'+String(p.titel||'').trim().slice(0,120)+'» · Bestätigung ausstehend.';
     if(p.kind==='list_rows'){const k=Array.isArray(p.vorschlaege)?p.vorschlaege.length:0;
       return 'Vorschlag: '+k+(k===1?' Eintrag':' Einträge')+' für die '+String(p.liste||'Liste').slice(0,40)+(p.project?' von '+String(p.project).slice(0,80):'')+' · Bestätigung ausstehend.';}
     return 'Vorschlag: '+(title?'«'+title+'»':'Eintrag')+' ändern'+(when?' für '+when:'')+' · Bestätigung ausstehend.';
