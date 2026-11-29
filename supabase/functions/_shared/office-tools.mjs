@@ -6,7 +6,7 @@
 // bucket, person) are resolved here against what the member can read; anything unclear goes back to the model as
 // candidates to ask about, never as a guess.
 
-export const OFFICE_TOOL_NAMES = Object.freeze(new Set(["create_planner_task", "save_to_desktop", "read_project_changes"]));
+export const OFFICE_TOOL_NAMES = Object.freeze(new Set(["create_planner_task", "save_to_desktop", "read_project_changes", "note_wish"]));
 
 export const OFFICE_TOOLS = Object.freeze([
   {
@@ -49,10 +49,20 @@ export const OFFICE_TOOLS = Object.freeze([
       days: { type: "number", description: "How far back, 1 to 30 days (default 7)." },
       area: { type: "string", enum: ["planner", "terminplan", "liste", "desktop"], description: "Optional: only this area." }
     } }
+  },
+  {
+    type: "function",
+    name: "note_wish",
+    description: "Note the member's wish for something you cannot do because it needs new code or a new function in the Office. Not for things your tools can do, never for passwords or personal data. The member and the administration see the wish list. Always a proposal the member confirms.",
+    strict: false,
+    parameters: { type: "object", properties: {
+      wunsch: { type: "string", description: "The wish in German, one or two sentences, as the member would say it." },
+      warum: { type: "string", description: "Optional, in German: what it would help with." }
+    }, required: ["wunsch"] }
   }
 ]);
 
-export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.\nOFFICE · CAMBIOS: read_project_changes muestra qué cambió en los proyectos de la persona (Planner, Terminplan, listas, Desktop), quién y cuándo, también lo que escribieron las IAs de las herramientas. Úsalo cuando pregunte qué ha pasado y antes de proponer un cambio en un proyecto, para partir del estado actual. No lo recites entero: di lo que importa.";
+export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.\nOFFICE · CAMBIOS: read_project_changes muestra qué cambió en los proyectos de la persona (Planner, Terminplan, listas, Desktop), quién y cuándo, también lo que escribieron las IAs de las herramientas. Úsalo cuando pregunte qué ha pasado y antes de proponer un cambio en un proyecto, para partir del estado actual. No lo recites entero: di lo que importa.\nOFFICE · FORMA DE TRABAJAR: lo que la persona te confirma sobre cómo trabajar («a partir de ahora …», también la estructura de tus mensajes de la mañana) lo propones con update_assistant_behavior. Queda en el servidor y vale en el chat, el mensaje de la mañana, Live y las rutinas, en todos sus aparatos; ella lo ve, lo cambia y lo deshace en «Mein Assistent → Arbeitsweise». Tú no cambias código, permisos, las reglas de la oficina ni lo de otras personas.\nOFFICE · DESEOS: si te pide algo que no puedes hacer porque necesita código nuevo o una función nueva del Office, dilo claro y ofrece note_wish: el deseo en alemán, en una o dos frases, como lo diría ella. Lo ven ella y la administración. Nunca para contraseñas ni datos personales.";
 
 const clip = (value, max) => String(value ?? "").replace(/\s+/gu, " ").trim().slice(0, max);
 const rawDate = value => (value == null ? "" : String(value).trim());
@@ -413,4 +423,12 @@ export async function changesForPresence(sb, userId, sinceIso, limit = 8) {
   if (!list.length) return [];
   const labels = await labelsFor(sb, list, projects);
   return list.map(e => formatEreignis(e, { ...labels, me: userId })).filter(Boolean).slice(0, Math.max(1, Math.min(20, limit)));
+}
+
+// ---------- Wishes that need new code (office_assistent_wuensche) ----------
+/** A wish the member confirms; the browser writes it with the member's session (RLS: own rows, status «offen»). Pure. */
+export function wishProposal(a = {}) {
+  const wunsch = clip(a?.wunsch, 1000), warum = clip(a?.warum, 1000);
+  if (wunsch.length < 3) return { status: "wish_required", guidance: "Ask what the member wishes for, in their words." };
+  return { kind: "wunsch", action: "create", wunsch, warum: warum || null };
 }

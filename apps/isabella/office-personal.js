@@ -4,6 +4,11 @@
 // window.MINDS_ASSISTANT_NAME() gives the name to the whole page; elements marked with data-assistant-name,
 // -text, -placeholder, -aria or -title follow it. Their templates are filled by MINDS_ASSISTANT_TEXT
 // (assistant-i18n.js: {name}, {Wer}, {wer}, {wem}, {wen}, so the default keeps its article in a sentence).
+// 29.11.2026 (Gari, paso 1): «Arbeitsweise». What a member confirmed about how the assistant works lives on the server
+// (isabella_preferences 'assistant', value.behaviorRules), changed only through office_assistent_regeln_setzen with
+// history and undo, so chat, morning message, Live, routines and every device follow the same rules. Rules a browser
+// still had locally are brought over once. Wishes that need new code go to office_assistent_wuensche (own ones;
+// administrators see and answer all).
 // The Window profile exits without side effects. Only authenticated owner rows
 // are read; forgetting uses a server-side RPC with independent owner checks.
 (()=>{
@@ -83,6 +88,200 @@ async function readOwnerPreference(id){
   if(error)throw error;
   return data?.value&&typeof data.value==='object'&&!Array.isArray(data.value)?data.value:{};
 }
+// ---------- Arbeitsweise (way of working) ----------
+const RULES_MAX=20,RULE_MAX=300;
+const ruleKey=v=>String(v||'').toLocaleLowerCase('de-DE');
+function cleanRules(list){
+  const out=[],seen=new Set();
+  for(const raw of Array.isArray(list)?list:[]){
+    if(typeof raw!=='string')continue;
+    const text=raw.replace(/\s+/gu,' ').trim();
+    if(!text||seen.has(ruleKey(text)))continue;
+    seen.add(ruleKey(text));out.push(text.slice(0,RULE_MAX));
+    if(out.length>=RULES_MAX)break;
+  }
+  return out;
+}
+// null: the server never stored rules for this member (then this browser's list is brought over once).
+async function serverRules(id){
+  const value=await readOwnerPreference(id);
+  return Array.isArray(value.behaviorRules)?cleanRules(value.behaviorRules):null;
+}
+function localRules(){try{return cleanRules(window.ISABELLA_APP?.getState?.()?.assistantPreferences?.behaviorRules)}catch{return []}}
+function showRules(rules){try{window.ISABELLA_APP?.setAssistantRules?.(cleanRules(rules))}catch{}}
+function ruleError(e){
+  const m=String(e?.message||e||'');
+  if(m.includes('arbeitsweise_veraltet'))return new Error('Die Arbeitsweise wurde inzwischen anderswo geändert. Bitte noch einmal öffnen.');
+  if(m.includes('arbeitsweise_zu_lang'))return new Error('Eine Regel darf höchstens '+RULE_MAX+' Zeichen haben.');
+  if(m.includes('arbeitsweise_zu_viele'))return new Error('Höchstens '+RULES_MAX+' Regeln.');
+  return new Error('Nicht gespeichert.');
+}
+// The signed-in active member (the chat card and the panel both act for whoever is signed in now).
+async function currentOwner(){const id=await activeOwner();if(!id)throw new Error('Bitte im Office anmelden.');return id}
+async function setRules(rules,quelle,basis){
+  await currentOwner();
+  const {data,error}=await sb.rpc('office_assistent_regeln_setzen',{p_regeln:cleanRules(rules),p_quelle:quelle,p_basis:basis==null?null:cleanRules(basis)});
+  if(error||!data||!['ok','unveraendert'].includes(data.status))throw ruleError(error);
+  const next=cleanRules(data.regeln);showRules(next);
+  return {status:data.status,regeln:next};
+}
+let arbeitsweiseFor=null;
+async function loadArbeitsweise(){
+  const id=await activeOwner();if(!id)return null;
+  let rules;
+  try{rules=await serverRules(id)}catch{return null}
+  if(rules===null){
+    // Once per member: what this browser still kept locally moves to the server (never overwrites server rules).
+    try{rules=(await setRules(localRules(),'uebernahme',null)).regeln}catch{return null}
+  }
+  if(await activeOwner()!==id)return null;
+  arbeitsweiseFor=id;showRules(rules);
+  return rules;
+}
+// update_assistant_behavior, confirmed in the chat: applied to the server's list, not to a stale local copy.
+async function applyRuleProposal(p){
+  const id=await currentOwner();
+  const current=(await serverRules(id))??localRules();
+  const remove=new Set((Array.isArray(p?.remove_rules)?p.remove_rules:[]).map(x=>ruleKey(String(x||'').replace(/\s+/gu,' ').trim())).filter(Boolean));
+  const next=current.filter(r=>!remove.has(ruleKey(r)));
+  for(const raw of Array.isArray(p?.add_rules)?p.add_rules:[]){
+    const rule=String(raw||'').replace(/\s+/gu,' ').trim();
+    if(rule&&!next.some(x=>ruleKey(x)===ruleKey(rule)))next.push(rule);
+  }
+  return setRules(next,'ki',current);
+}
+async function undoRules(){
+  await currentOwner();
+  const {data,error}=await sb.rpc('office_assistent_regeln_rueckgaengig');
+  if(error)throw ruleError(error);
+  if(data?.status==='ok')showRules(data.regeln);
+  return data||{status:'nichts'};
+}
+async function ruleHistory(id){
+  const {data,error}=await sb.from('office_assistent_regeln_verlauf').select('id,vorher,nachher,quelle,created_at')
+    .eq('user_id',id).order('id',{ascending:false}).limit(6);
+  if(error)throw error;
+  return data||[];
+}
+async function noteWish(p){
+  const id=await currentOwner();
+  const wunsch=String(p?.wunsch||'').replace(/\s+/gu,' ').trim().slice(0,1000);
+  const warum=String(p?.warum||'').replace(/\s+/gu,' ').trim().slice(0,1000)||null;
+  if(wunsch.length<3)throw new Error('Der Wunsch fehlt.');
+  const {data,error}=await sb.from('office_assistent_wuensche').insert({user_id:id,wunsch,warum,quelle:p?.quelle==='hand'?'hand':'ki'}).select('id').single();
+  if(error||!data?.id)throw new Error('Nicht notiert.');
+  return data.id;
+}
+async function wishes(){
+  // RLS: the member's own wishes; administrators see the whole team's.
+  const {data,error}=await sb.from('office_assistent_wuensche').select('id,user_id,wunsch,warum,status,antwort,created_at')
+    .order('created_at',{ascending:false}).limit(60);
+  if(error)throw error;
+  return data||[];
+}
+async function answerWish(wishId,status,antwort){
+  await currentOwner();
+  const {error}=await sb.from('office_assistent_wuensche').update({status,antwort:String(antwort||'').trim().slice(0,1000)||null}).eq('id',wishId);
+  if(error)throw new Error('Nicht gespeichert.');
+}
+const WISH_STATUS={offen:'offen',geplant:'geplant',erledigt:'erledigt',verworfen:'verworfen'};
+const HISTORY_SOURCE={hand:'von dir',ki:'im Chat bestätigt',rueckgaengig:'rückgängig gemacht',uebernahme:'aus dem Browser übernommen'};
+const shortDate=iso=>{try{return new Date(iso).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}catch{return ''}};
+function historyText(entry){
+  const before=cleanRules(entry.vorher),after=cleanRules(entry.nachher);
+  const had=new Set(before.map(ruleKey)),has=new Set(after.map(ruleKey));
+  const added=after.filter(r=>!had.has(ruleKey(r))),removed=before.filter(r=>!has.has(ruleKey(r)));
+  const parts=[...added.map(r=>'+ «'+r+'»'),...removed.map(r=>'− «'+r+'»')];
+  return (parts.length?parts.join(' '):'Reihenfolge geändert').slice(0,600);
+}
+async function renderArbeitsweise(box,id){
+  box.replaceChildren(t('p','Lade die Arbeitsweise …'));
+  const [rules,history,list,me]=await Promise.all([
+    serverRules(id).then(async r=>r??(await loadArbeitsweise())??localRules()),ruleHistory(id).catch(()=>[]),wishes().catch(()=>null),
+    sb.from('office_members').select('role').eq('user_id',id).maybeSingle()
+  ]);
+  if(await activeOwner()!==id)return;
+  box.replaceChildren();
+  box.appendChild(t('h3','Arbeitsweise'));
+  box.appendChild(t('p',assistantText('So arbeitet {wer} für dich: im Chat, in der Morgennachricht, in Live und in den Routinen, auf allen Geräten. Ändern kannst du es hier oder im Chat («ab jetzt …»).')));
+  const form=t('form',null,'office-personal-rules');
+  const rows=[];
+  const addRow=value=>{
+    const row=t('div',null,'office-personal-memory-row');
+    const input=t('input');input.type='text';input.maxLength=RULE_MAX;input.value=value;input.setAttribute('aria-label','Regel');
+    const del=t('button','Entfernen','secondary');del.type='button';
+    del.addEventListener('click',()=>{row.remove();rows.splice(rows.indexOf(input),1)});
+    row.append(input,del);form.insertBefore(row,adder);rows.push(input);
+  };
+  const adder=t('div',null,'office-personal-memory-row');
+  const fresh=t('input');fresh.type='text';fresh.maxLength=RULE_MAX;fresh.placeholder='Neue Regel, z. B. «Morgens zuerst die Termine, dann die Fristen.»';
+  fresh.setAttribute('aria-label','Neue Regel');
+  const add=t('button','Hinzufügen','secondary');add.type='button';
+  add.addEventListener('click',()=>{const v=fresh.value.trim();if(v){addRow(v);fresh.value=''}});
+  adder.append(fresh,add);form.appendChild(adder);
+  if(!rules.length)form.insertBefore(t('p','Noch keine Regeln. Sag im Chat zum Beispiel: «Ab jetzt in der Morgennachricht zuerst die Termine.»'),adder);
+  rules.forEach(addRow);
+  const save=t('button','Speichern');save.type='submit';form.appendChild(save);
+  const note=t('p','');note.setAttribute('role','status');form.appendChild(note);
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();save.disabled=true;note.textContent='';
+    const next=[...rows.map(x=>x.value),fresh.value];
+    try{const r=await setRules(next,'hand',rules);note.textContent=r.status==='ok'?'Gespeichert.':'Nichts geändert.';await renderArbeitsweise(box,id)}
+    catch(err){note.textContent=String(err?.message||err)}
+    finally{save.disabled=false}
+  });
+  box.appendChild(form);
+  if(history.length){
+    box.appendChild(t('h4','Verlauf'));
+    for(const entry of history)box.appendChild(t('p',shortDate(entry.created_at)+' · '+(HISTORY_SOURCE[entry.quelle]||entry.quelle)+': '+historyText(entry),'small'));
+    const undo=t('button',history[0].quelle==='rueckgaengig'?'Wiederherstellen':'Letzte Änderung rückgängig','secondary');undo.type='button';
+    const undoNote=t('p','');undoNote.setAttribute('role','status');
+    undo.addEventListener('click',async()=>{
+      undo.disabled=true;
+      try{const r=await undoRules();if(r.status==='ok')await renderArbeitsweise(box,id);else undoNote.textContent='Nichts rückgängig zu machen.'}
+      catch(err){undoNote.textContent=String(err?.message||err);undo.disabled=false}
+    });
+    box.append(undo,undoNote);
+  }
+  box.appendChild(t('h3','Wünsche an das Office'));
+  box.appendChild(t('p','Was noch nicht geht, steht hier als Wunsch. Die Administration sieht es und antwortet.'));
+  if(list===null){box.appendChild(t('p','Die Wünsche sind gerade nicht erreichbar.'));return}
+  const own=list.filter(w=>w.user_id===id),team=list.filter(w=>w.user_id!==id);
+  if(!own.length)box.appendChild(t('p','Noch keine Wünsche.','small'));
+  for(const w of own)box.appendChild(t('p','«'+w.wunsch+'» · '+(WISH_STATUS[w.status]||w.status)+(w.antwort?' · '+w.antwort:''),'small'));
+  const wishForm=t('form',null,'office-personal-memory-row');
+  const wishInput=t('input');wishInput.type='text';wishInput.maxLength=1000;wishInput.placeholder='Eigenen Wunsch notieren';wishInput.setAttribute('aria-label','Eigener Wunsch');
+  const wishSave=t('button','Notieren','secondary');wishSave.type='submit';
+  wishForm.append(wishInput,wishSave);
+  wishForm.addEventListener('submit',async e=>{
+    e.preventDefault();if(wishInput.value.trim().length<3)return;wishSave.disabled=true;
+    try{await noteWish({wunsch:wishInput.value,quelle:'hand'});await renderArbeitsweise(box,id)}
+    catch(err){wishSave.disabled=false;box.appendChild(t('p',String(err?.message||err)))}
+  });
+  box.appendChild(wishForm);
+  if(me?.data?.role==='admin'&&team.length){
+    box.appendChild(t('h4','Wünsche aus dem Team'));
+    const ids=[...new Set(team.map(w=>w.user_id))];
+    const names=await sb.from('office_members').select('user_id,display_name').in('user_id',ids);
+    const name=Object.fromEntries((names.data||[]).map(x=>[x.user_id,String(x.display_name||'').split(/\s+/u)[0]]));
+    for(const w of team){
+      const row=t('form',null,'office-personal-memory-row');
+      row.appendChild(t('span',(name[w.user_id]||'Jemand')+': «'+w.wunsch+'»'+(w.warum?' ('+w.warum+')':'')));
+      const status=t('select');status.setAttribute('aria-label','Status');
+      for(const [k,label] of Object.entries(WISH_STATUS)){const o=t('option',label);o.value=k;o.selected=w.status===k;status.appendChild(o)}
+      const answer=t('input');answer.type='text';answer.maxLength=1000;answer.value=w.antwort||'';answer.placeholder='Antwort';answer.setAttribute('aria-label','Antwort');
+      const ok=t('button','Speichern','secondary');ok.type='submit';
+      row.append(status,answer,ok);
+      row.addEventListener('submit',async e=>{
+        e.preventDefault();ok.disabled=true;
+        try{await answerWish(w.id,status.value,answer.value);ok.textContent='Gespeichert'}
+        catch(err){ok.textContent=String(err?.message||err)}
+        finally{ok.disabled=false}
+      });
+      box.appendChild(row);
+    }
+  }
+}
 async function setPresence(enabled){
   const id=await assertOwner();
   const value=await readOwnerPreference(id);
@@ -152,6 +351,8 @@ async function openPanel(){
       finally{save.disabled=false}
     });
     body.appendChild(form);
+    const arbeitsweise=t('section',null,'office-personal-arbeitsweise');body.appendChild(arbeitsweise);
+    void renderArbeitsweise(arbeitsweise,id).catch(()=>{arbeitsweise.replaceChildren(t('p','Die Arbeitsweise ist gerade nicht erreichbar.'))});
     const heading=t('h3','Meine persönlichen Einstellungen');body.appendChild(heading);
     const label=t('label',assistantText('{Wer} darf mir von sich aus schreiben'));
     const toggle=t('input');toggle.type='checkbox';toggle.checked=value.curiosityEnabled!==false;
@@ -203,11 +404,13 @@ sb.auth.onAuthStateChange?.((_event,session)=>{
     window.ISABELLA_APP?.closeModal?.();
   }
   // Another person on this device: never show the previous person's name for the assistant.
-  if(!session?.user?.id){identity={};try{localStorage.removeItem(CACHE)}catch{};applyName();}
-  else void loadAssistantName();
+  if(!session?.user?.id){identity={};arbeitsweiseFor=null;try{localStorage.removeItem(CACHE)}catch{};applyName();}
+  else{void loadAssistantName();if(arbeitsweiseFor!==session.user.id)void loadArbeitsweise();}
 });
-window.TBA_OFFICE_PERSONAL=Object.freeze({openPanel,setPresence,forget,ownerMemories,activeOwner,loadAssistantName,saveAssistantName,assistantName});
+window.TBA_OFFICE_PERSONAL=Object.freeze({openPanel,setPresence,forget,ownerMemories,activeOwner,loadAssistantName,saveAssistantName,assistantName,
+  loadArbeitsweise,applyRuleProposal,undoRules,noteWish,cleanRules});
 menu();
 applyName();
 void loadAssistantName();
+void loadArbeitsweise();
 })();

@@ -98,6 +98,10 @@
     // Office (28.11.2026): a task in the Planner of a project, seen by the project team.
     if(p.kind==='planner_task'){const due=naturalDayOffice(p.due_date);
       return 'Vorschlag: Planner-Aufgabe «'+(title||'neue Aufgabe')+'»'+(p.project?' in '+String(p.project).slice(0,80):'')+(due?', fällig '+due:'')+' · Bestätigung ausstehend.';}
+    if(p.kind==='desktop_file')return 'Vorschlag: «'+String(p.file_name||'Datei').slice(0,120)+'» im Desktop'+(p.project?' von '+String(p.project).slice(0,80):'')+' speichern · Bestätigung ausstehend.';
+    // 29.11.2026: her way of working and wishes that need new code.
+    if(p.kind==='assistant_preferences')return 'Vorschlag: Arbeitsweise ändern · Bestätigung ausstehend.';
+    if(p.kind==='wunsch')return 'Vorschlag: Wunsch «'+String(p.wunsch||'').trim().slice(0,160)+'» notieren · Bestätigung ausstehend.';
     return 'Vorschlag: '+(title?'«'+title+'»':'Eintrag')+' ändern'+(when?' für '+when:'')+' · Bestätigung ausstehend.';
   }
   // System voice, not Isabella's (Phase 1, step 3): the app reports what is pending or saved.

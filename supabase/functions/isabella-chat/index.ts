@@ -27,7 +27,8 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal} from "../_shared/office-tools.mjs";
+import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
 import {MAX_COMPOSED_SKILLS,SKILL_RUNTIME_VERSION,composeSkillTrace,normalizeSkillRecord,normalizeSkillSlug,normalizeSkillTrace,skillLoadEnvelope,skillPromptSummary,type SkillManifestV1} from "../_shared/skill-registry.ts";
@@ -463,6 +464,7 @@ function proposalFromTool(name: string, a: any) {
   // resolved with the member's own client in bindPlannerProposal and bindDesktopProposal.
   if (name === "create_planner_task") return plannerProposal(a);
   if (name === "save_to_desktop") return desktopProposal(a);
+  if (name === "note_wish") return wishProposal(a);
   const base = {
     temporal_grounding:a.temporal_grounding??null,
     target_id: a.target_id || null,
@@ -2426,7 +2428,7 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   update_feed_preferences:"confirm",update_assistant_behavior:"confirm",create_standing_intent:"confirm",propose_expectation:"confirm",propose_commitment:"confirm",
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
-  create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow"
+  create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -2905,6 +2907,12 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void){
   }
 
   const context = body?.context || {};
+  // Office: the confirmed way of working lives on the server, so every device, routine and the morning message follow
+  // the same rules (arbeitsweise.mjs). The browser's list counts only while the server has none yet.
+  if(assistantProfile.multi_user&&assistantUserId){
+    const serverRules=await loadBehaviorRules(supabaseClient(req),assistantUserId);
+    if(serverRules)context.preferences={...(context.preferences&&typeof context.preferences==="object"&&!Array.isArray(context.preferences)?context.preferences:{}),assistant_behavior_rules:serverRules};
+  }
   const background = !!body?.background;
   const surface=String(body?.surface||"").trim();
   const voiceDelegation=surface==="chat_browser"&&!background&&body?.voice_delegation===true;
@@ -3868,6 +3876,10 @@ pregunta cuál.`;
         const bound=await (rawProposal.kind==="planner_task"?bindPlannerProposal:bindDesktopProposal)(supabaseClient(req),rawProposal);
         if(bound.status!=="ok"){outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(bound)});continue;}
         rawProposal=bound.proposal;
+      }
+      // A tool that needs more from the member (e.g. note_wish without a wish) answers the model, not the card.
+      if(rawProposal&&!rawProposal.kind&&typeof rawProposal.status==="string"){
+        outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(rawProposal)});continue;
       }
       if(rawProposal?.kind==="routine"&&rawProposal.action!=="create"){
         if(!routineReviewSupported){

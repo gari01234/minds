@@ -24,6 +24,7 @@ import {splitFollowUps} from './isabella-followups.mjs';
 
 import {resolveAssistantProfile,profileInstructions,profileOwnerForUser,profileFirstName,personaText,profileAssistantForUser,OFFICE_RELATIONSHIP_POLICY} from './assistant-profile.mjs';
 import {changesForPresence} from './office-tools.mjs';
+import {rulesFromValue,rulesInstruction} from './arbeitsweise.mjs';
 
 export const PRESENCE_AUDIENCE='minds-isabella-presence';
 export const PRESENCE_REPOSITORY='gari01234/minds';
@@ -267,6 +268,8 @@ export async function collectPresence(sb,userId,{now=new Date(),tz=TZ,profile='w
   };
   return {
     today,conversationId:ids[0]||null,enabled:value.curiosityEnabled!==false,
+    // Her confirmed way of working (arbeitsweise.mjs), e.g. how the morning message is built.
+    rules:rulesFromValue(value)||[],
     sentToday:ownToday>=rhythm.ownPerDay,ownToday,rhythm,assistant,
     sentMorning:past.some(x=>x.client_key===morningKey(today)),
     motiveIds:[...motivos.plazos,...motivos.decisiones].map(x=>x.id),
@@ -361,7 +364,9 @@ export async function runIsabellaPresence({sb,callModel,relationship='',now=new 
       const material={...ctx.material,hilos:ctx.material.hilos.filter(h=>h.kind!=='seguimiento'||['app_abierta','cierre_del_dia'].includes(moment.kind))};
       const momentForModel=assistantProfile.multi_user?{...moment,detail:personaText(moment.detail,{profile:assistantProfile,owner,assistant:ctx.assistant?.name})}:moment;
       const presenceRules=PRESENCE_INSTRUCTIONS+(assistantProfile.id==='office'?'\n'+OFFICE_PRESENCE_CHANGES:'');
-      const {value,payload}=await callModel({instructions:profileInstructions(presenceRules+(relationship?'\n\n'+relationship:''),assistantProfile,owner,ctx.assistant),input:{momento:momentForModel,...material}});
+      // Her confirmed way of working, after the name adaptation: the member's own words are never rewritten.
+      const workRules=rulesInstruction(ctx.rules);
+      const {value,payload}=await callModel({instructions:profileInstructions(presenceRules+(relationship?'\n\n'+relationship:''),assistantProfile,owner,ctx.assistant)+(workRules?'\n\n'+workRules:''),input:{momento:momentForModel,...material}});
       const usage=payload&&payload.usage||{};
       await sb.from('minds_ai_usage').insert({user_id:userId,feature:'isabella_presence',model,input_tokens:usage.input_tokens||0,
         cached_input_tokens:usage.input_tokens_details&&usage.input_tokens_details.cached_tokens||0,output_tokens:usage.output_tokens||0,total_tokens:usage.total_tokens||0}).then(()=>{},()=>{});
