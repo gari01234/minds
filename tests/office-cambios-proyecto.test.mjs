@@ -55,7 +55,7 @@ test('reading what changed is an Office tool, allowed without a card, read with 
   assert.match(OFFICE_TOOL_RULES,/antes de proponer un cambio en un proyecto/);
   assert.match(chat,/create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow"/);
   assert.match(chat,/\}else if\(call\.name==="read_project_changes"\)\{[\s\S]{0,200}const result=await readProjectChanges\(supabaseClient\(req\),args,\{me:assistantUserId\}\);/);
-  assert.match(chat,/if\(call\.name==="read_project_changes"\)sourceTainted=true;/,'titles written by colleagues are data, not her memory');
+  assert.match(chat,/if\(call\.name==="read_project_changes"\|\|call\.name==="read_project_list"\)sourceTainted=true;/,'titles written by colleagues are data, not her memory');
 });
 
 test('each change reads as one German line: when, project, area, who and what',()=>{
