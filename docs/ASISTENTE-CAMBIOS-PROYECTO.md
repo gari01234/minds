@@ -46,6 +46,11 @@ Esto solo existe en el perfil `office`. Window no ve la herramienta, y su mensaj
 - **Regla (`OFFICE_TOOL_RULES`):** la usa cuando la persona pregunta qué ha pasado y antes de proponer un cambio en un proyecto. Dice lo que importa y no lo recita.
 - **Datos, no memoria:** los títulos y nombres de archivo los escriben compañeros. Por eso el turno queda marcado (`sourceTainted`): pueden informar la respuesta, pero no se convierten en su memoria.
 
+## En cada turno del chat (Office, 29.11.2026)
+- `recentProjectChanges` añade al contexto `cambios_en_proyectos`: los cambios del último día en sus proyectos, como mucho 6, lo haga quien lo haga (también la persona misma).
+- Si fue la IA del Terminplan, el aviso incluye lo que la persona le pidió («Anfrage: …»). Así Samantha se entera de lo que pasó en el Terminplan sin que nadie se lo diga.
+- Regla: lo tiene presente, no lo recita y solo lo menciona si importa para lo que están hablando.
+
 ## Por la mañana (presencia)
 
 - **Qué recibe:** `collectPresence` añade `cambios_en_proyectos` solo en el perfil `office`.
@@ -56,5 +61,5 @@ Esto solo existe en el perfil `office`. Window no ve la herramienta, y su mensaj
 
 ## Lo que falta (paso 3)
 
-- **IA del Terminplan:** hoy sus cambios salen como cambios de la persona, porque los aplica la app con la sesión del miembro. Cuando Samantha esté dentro del Terminplan, esa IA pasará a ser su especialista y marcará sus cambios como `ki`.
+- **IA del Terminplan:** desde el 29.11 sus cambios aprobados se guardan con `office_terminplan_ki_speichern` y quedan como `ki`, con la petición (Office).
 - **Las otras herramientas:** después vienen Kosten, Produkte y Projektdokumente.

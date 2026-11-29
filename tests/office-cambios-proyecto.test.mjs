@@ -151,3 +151,23 @@ test('collectPresence: the Office material carries the changes; Window never ask
   const since=office.asked.find(x=>x.table==='office_projekt_ereignisse').filters.find(f=>f[0]==='gte')[2];
   assert.equal(since,ago(40));
 });
+
+test('every Office chat turn knows the last day\'s changes, also the member\'s own and what a tool\'s AI did on request',async()=>{
+  const {recentProjectChanges}=await import('../supabase/functions/_shared/office-tools.mjs');
+  const plan={id:9,project_id:'p1',bereich:'terminplan',art:'geaendert',titel:'Terminplan',quelle:'ki',wer:'u1',anzahl:1,created_at:ago(1),updated_at:ago(1),
+    details:{v1:{name:'Rohbau',alt:{start:'01.12.',end:'05.12.',name:'Rohbau'},neu:{start:'08.12.',end:'12.12.',name:'Rohbau'}},_anfrage:'Schieb den Rohbau eine Woche nach hinten.'}};
+  const sb=fakeClient({...DB,office_projekt_ereignisse:[plan,...EVENTS]});
+  const lines=await recentProjectChanges(sb,'u1',{now:NOW});
+  assert.equal(lines.length,6,'within 24 hours, at most six, the date set back left out (this stand-in has no RLS)');
+  assert.ok(lines.some(x=>/Terminplan · du: «Bemusterung»/.test(x)),'also what the member changed by hand');
+  assert.equal(lines[0].split(' · ').slice(1).join(' · '),
+    '2601 Wohnhaus Bernried · Terminplan · KI, von dir bestätigt: «Rohbau» 01.12.–05.12. → 08.12.–12.12. (Anfrage: «Schieb den Rohbau eine Woche nach hinten.»)');
+  assert.ok(lines.some(x=>/Desktop · KI, von dir bestätigt: «Protokoll Jour fixe\.md» abgelegt/.test(x)),'her own confirmed changes count too');
+  const ev=sb.asked.find(x=>x.table==='office_projekt_ereignisse');
+  assert.deepEqual(ev.filters,[['gte','updated_at',ago(24)]],'RLS decides the projects');
+  assert.deepEqual(await recentProjectChanges(fakeClient(DB,{fail:['office_projekt_ereignisse']}),'u1',{now:NOW}),[]);
+  assert.deepEqual(await recentProjectChanges(null,'u1'),[]);
+  assert.match(chat,/const officeChangesPending=assistantProfile\.multi_user&&!background&&assistantUserId\n\s+\?recentProjectChanges\(supabaseClient\(req\),assistantUserId\)\.catch\(\(\)=>\[\]\):Promise\.resolve\(\[\]\);/);
+  assert.match(chat,/\.\.\.\(officeChanges\.length\?\{cambios_en_proyectos:officeChanges\}:\{\}\),/);
+  assert.match(OFFICE_TOOL_RULES,/En el contexto, cambios_en_proyectos ya trae lo del último día \(también lo que la persona pidió a la IA del Terminplan, con su petición\)/);
+});

@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -3095,6 +3095,11 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void){
   // Isabella's radar of Work for global turns (08.11): topics, deadlines, pending confirmations, contradictions.
   // Without the router it is the panorama of every turn of her conversation: the detail is read on demand.
   const radarPending=ownMode||(isabellaCoreEligible&&exposureScope.kind==="global")?early.radar:Promise.resolve(null);
+  // Office: the last day's changes in the member's projects (RLS: their teams), whoever made them, also a tool's AI
+  // with the request it got: she knows it without being asked (Gari, 28.11.2026: «que es la que debería estar como
+  // manager de todo»).
+  const officeChangesPending=assistantProfile.multi_user&&!background&&assistantUserId
+    ?recentProjectChanges(supabaseClient(req),assistantUserId).catch(()=>[]):Promise.resolve([]);
   const [recentDb, recalled, activity, semantic, proposalFeedback, entityMemory, skills, modelClaims, modelPolicy, standingIntents, expectations, commitments, routedWork, routedSofia, memoryCheckpoint] = await Promise.all([
     ownMainChat||exposureScope.key===tentativeScope?early.history:recentConversation(req,effectiveMessage,currentWorkThread?.conversation_id||null,exposureScope.key,!currentWorkThread),
     fastAgenda?Promise.resolve([]):longTermRecall(req,effectiveMessage,budget.lexical,exposureScope.key,explicitCrossScope,run?.id||null),
@@ -3330,6 +3335,7 @@ El contexto variable relevante se adjunta al turno actual bajo CONTEXTO PRIVADO.
 `;
   const consolidated=await consolidatedPending;
   const radar=await radarPending;
+  const officeChanges=await officeChangesPending;
   const dynamicContext=JSON.stringify({
     relationship_policy_version:ISABELLA_RELATIONSHIP_POLICY_VERSION,
     memoria_de_isabella:consolidated,
@@ -3373,6 +3379,7 @@ El contexto variable relevante se adjunta al turno actual bajo CONTEXTO PRIVADO.
     commitment_workspaces:missionWorkspaces||[],
     active_mission_runs:activeMissionRuns||[],
     routed_work_context:routedWork,
+    ...(officeChanges.length?{cambios_en_proyectos:officeChanges}:{}),
     routed_sofia_context:routedSofia,
     memory_checkpoint:memoryCheckpoint,
     recalled_memory:recalled||[],

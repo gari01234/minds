@@ -62,7 +62,7 @@ export const OFFICE_TOOLS = Object.freeze([
   }
 ]);
 
-export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.\nOFFICE · CAMBIOS: read_project_changes muestra qué cambió en los proyectos de la persona (Planner, Terminplan, listas, Desktop), quién y cuándo, también lo que escribieron las IAs de las herramientas. Úsalo cuando pregunte qué ha pasado y antes de proponer un cambio en un proyecto, para partir del estado actual. No lo recites entero: di lo que importa.\nOFFICE · FORMA DE TRABAJAR: lo que la persona te confirma sobre cómo trabajar («a partir de ahora …», también la estructura de tus mensajes de la mañana) lo propones con update_assistant_behavior. Queda en el servidor y vale en el chat, el mensaje de la mañana, Live y las rutinas, en todos sus aparatos; ella lo ve, lo cambia y lo deshace en «Mein Assistent → Arbeitsweise». Tú no cambias código, permisos, las reglas de la oficina ni lo de otras personas.\nOFFICE · DESEOS: si te pide algo que no puedes hacer porque necesita código nuevo o una función nueva del Office, dilo claro y ofrece note_wish: el deseo en alemán, en una o dos frases, como lo diría ella. Lo ven ella y la administración. Nunca para contraseñas ni datos personales.";
+export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.\nOFFICE · CAMBIOS: read_project_changes muestra qué cambió en los proyectos de la persona (Planner, Terminplan, listas, Desktop), quién y cuándo, también lo que escribieron las IAs de las herramientas. Úsalo cuando pregunte qué ha pasado y antes de proponer un cambio en un proyecto, para partir del estado actual. No lo recites entero: di lo que importa. En el contexto, cambios_en_proyectos ya trae lo del último día (también lo que la persona pidió a la IA del Terminplan, con su petición): tenlo presente sin recitarlo y menciónalo solo si importa para lo que habláis.\nOFFICE · FORMA DE TRABAJAR: lo que la persona te confirma sobre cómo trabajar («a partir de ahora …», también la estructura de tus mensajes de la mañana) lo propones con update_assistant_behavior. Queda en el servidor y vale en el chat, el mensaje de la mañana, Live y las rutinas, en todos sus aparatos; ella lo ve, lo cambia y lo deshace en «Mein Assistent → Arbeitsweise». Tú no cambias código, permisos, las reglas de la oficina ni lo de otras personas.\nOFFICE · DESEOS: si te pide algo que no puedes hacer porque necesita código nuevo o una función nueva del Office, dilo claro y ofrece note_wish: el deseo en alemán, en una o dos frases, como lo diría ella. Lo ven ella y la administración. Nunca para contraseñas ni datos personales.";
 
 const clip = (value, max) => String(value ?? "").replace(/\s+/gu, " ").trim().slice(0, max);
 const rawDate = value => (value == null ? "" : String(value).trim());
@@ -315,7 +315,7 @@ function author(e, people, me) {
 }
 
 function terminplanText(d) {
-  const keys = Object.keys(d).filter(k => k !== "_weitere" && d[k] && typeof d[k] === "object" && !same(step(d[k].alt), step(d[k].neu)));
+  const keys = Object.keys(d).filter(k => !k.startsWith("_") && d[k] && typeof d[k] === "object" && !same(step(d[k].alt), step(d[k].neu)));
   const more = (Number(d._weitere) || 0) + Math.max(0, keys.length - 6);
   if (!keys.length && !more) return null;
   const parts = keys.slice(0, 6).map(k => {
@@ -327,8 +327,9 @@ function terminplanText(d) {
     const status = (x.alt.status || "") !== (x.neu.status || "") ? " Status " + shown(x.alt.status) + " → " + shown(x.neu.status) : "";
     return name + (moved + renamed + status || " geändert");
   });
-  if (!parts.length) return more + " Vorgänge geändert";
-  return parts.join("; ") + (more ? "; und " + more + " weitere" : "");
+  const asked = typeof d._anfrage === "string" && d._anfrage.trim() ? " (Anfrage: " + quoted(d._anfrage) + ")" : "";
+  if (!parts.length) return more + " Vorgänge geändert" + asked;
+  return parts.join("; ") + (more ? "; und " + more + " weitere" : "") + asked;
 }
 
 /** One readable German line per event, for the model and for the morning message; null when nothing is left to say
@@ -431,4 +432,18 @@ export function wishProposal(a = {}) {
   const wunsch = clip(a?.wunsch, 1000), warum = clip(a?.warum, 1000);
   if (wunsch.length < 3) return { status: "wish_required", guidance: "Ask what the member wishes for, in their words." };
   return { kind: "wunsch", action: "create", wunsch, warum: warum || null };
+}
+
+/**
+ * For every chat turn in the Office: the last day's changes in the member's projects (member's own client, RLS: the
+ * teams of their active projects), whoever made them: colleagues, a tool's AI or the member. A few lines, newest first.
+ * @param {any} sb @param {string} me @param {{now?:number,hours?:number,limit?:number}} [o]
+ */
+export async function recentProjectChanges(sb, me, { now = Date.now(), hours = 24, limit = 6 } = {}) {
+  if (!sb || !me) return [];
+  const rows = await sb.from("office_projekt_ereignisse").select(EVENT_COLUMNS)
+    .gte("updated_at", new Date(now - hours * 3600000).toISOString()).order("updated_at", { ascending: false }).limit(30);
+  if (rows?.error || !rows?.data?.length) return [];
+  const labels = await labelsFor(sb, rows.data);
+  return rows.data.map(e => formatEreignis(e, { ...labels, me })).filter(Boolean).slice(0, Math.max(1, Math.min(12, limit)));
 }
