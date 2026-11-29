@@ -102,6 +102,8 @@
     // 29.11.2026: her way of working and wishes that need new code.
     if(p.kind==='assistant_preferences')return 'Vorschlag: Arbeitsweise ändern · Bestätigung ausstehend.';
     if(p.kind==='wunsch')return 'Vorschlag: Wunsch «'+String(p.wunsch||'').trim().slice(0,160)+'» notieren · Bestätigung ausstehend.';
+    if(p.kind==='list_rows'){const k=Array.isArray(p.vorschlaege)?p.vorschlaege.length:0;
+      return 'Vorschlag: '+k+(k===1?' Eintrag':' Einträge')+' für die '+String(p.liste||'Liste').slice(0,40)+(p.project?' von '+String(p.project).slice(0,80):'')+' · Bestätigung ausstehend.';}
     return 'Vorschlag: '+(title?'«'+title+'»':'Eintrag')+' ändern'+(when?' für '+when:'')+' · Bestätigung ausstehend.';
   }
   // System voice, not Isabella's (Phase 1, step 3): the app reports what is pending or saved.
