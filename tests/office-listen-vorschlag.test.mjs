@@ -21,21 +21,27 @@ const DB={office_projects:[{id:'p1',number:'2601',name:'Wohnhaus Bernried',statu
   office_projektdokumente:[{id:'d1',project_id:'p1',art:'klaerungsliste'}]};
 const MATERIAL='Antonia (Mail vom 27.11.): Der Brandschutzplaner fragt, ob das Treppenhaus T2 eine Rauchabzugsöffnung braucht.';
 
-test('an Office tool, always a card; only the two lists that have a specialist',()=>{
+test('an Office tool, always a card; every list of the project (since 29.11.2026)',()=>{
   const tool=OFFICE_TOOLS.find(t=>t.name==='propose_list_rows');
   assert.ok(tool&&OFFICE_TOOL_NAMES.has('propose_list_rows'));
-  assert.deepEqual(tool.parameters.properties.liste.enum,['Klärungsliste','Entscheidungsliste']);
+  assert.deepEqual(tool.parameters.properties.liste.enum,['Klärungsliste','Entscheidungsliste','Fachplanerbedarf','Schnittstellen','Fragenliste','Eingang','Planliste','Dokumente','Ausgaben','Verteiler','Austausch','Ablage']);
   assert.deepEqual(tool.parameters.required,['project','liste','material']);
   assert.match(chat,/note_wish:"confirm",propose_list_rows:"confirm"/);
   assert.match(chat,/if \(name === "propose_list_rows"\) return listProposal\(a\);/);
   assert.match(chat,/delegate:\(body:unknown\)=>callOfficeFunction\(\{url:Deno\.env\.get\("SUPABASE_URL"\)\|\|"",authorization:auth,apikey\},"office-dokumente-ai",body\),/);
-  assert.match(OFFICE_TOOL_RULES,/OFFICE · LISTAS: para la Klärungsliste o la Entscheidungsliste de un proyecto usa propose_list_rows/);
+  assert.match(OFFICE_TOOL_RULES,/OFFICE · LISTAS: para las listas de un proyecto \(Klärungsliste, Entscheidungsliste y las del Projektstart: Fachplanerbedarf, Schnittstellen, Fragenliste, Eingang, Planliste, Dokumente, Ausgaben, Verteiler, Austausch, Ablage\) usa propose_list_rows/);
+  assert.doesNotMatch(OFFICE_TOOL_RULES,/Para las demás listas todavía no hay especialista/);
   assert.match(OFFICE_TOOL_RULES,/quedan como propuestas en la lista hasta que alguien del equipo las acepte o las descarte: dilo así\. Nunca propongas decisiones\./);
   assert.deepEqual(listProposal({project:' Bernried ',liste:'Klärungsliste',material:MATERIAL}),
     {kind:'list_rows',action:'create',project:'Bernried',art:'klaerungsliste',material:MATERIAL,hinweis:null});
   assert.equal(listProposal({liste:'Klaerungsliste'}).art,'klaerungsliste');
   assert.equal(listProposal({liste:'Entscheidungsliste'}).art,'entscheidungsliste');
-  assert.equal(listProposal({liste:'Planliste'}).art,null);
+  // Every list, also under the names people use for it; anything else is not a list.
+  assert.equal(listProposal({liste:'Planliste'}).art,'planliste');
+  assert.equal(listProposal({liste:'Schnittstellen- und Liefermatrix'}).art,'schnittstellen');
+  assert.equal(listProposal({liste:'Rückfragenliste'}).art,'fragenliste');
+  assert.equal(listProposal({liste:'Ablagestruktur'}).art,'ablage');
+  assert.equal(listProposal({liste:'Kostenberechnung'}).art,null);
 });
 
 test('the specialist gets the member\'s list and material; its proposals become the card',async()=>{
@@ -54,7 +60,11 @@ test('the specialist gets the member\'s list and material; its proposals become 
 
 test('anything unclear goes back to her: list, material, project, list missing, specialist down, nothing new',async()=>{
   const never=async()=>{throw Error('not asked')};
-  assert.equal((await bindListProposal(fakeClient(DB),listProposal({project:'Bernried',liste:'Planliste',material:MATERIAL}),{delegate:never})).status,'list_not_supported');
+  const fremd=await bindListProposal(fakeClient(DB),listProposal({project:'Bernried',liste:'Kostenberechnung',material:MATERIAL}),{delegate:never});
+  assert.equal(fremd.status,'list_not_supported');
+  assert.equal(fremd.lists.length,12);
+  // A list of the Projektstart that the project does not have yet: created in Work → Listen.
+  assert.equal((await bindListProposal(fakeClient(DB),listProposal({project:'Bernried',liste:'Planliste',material:MATERIAL}),{delegate:never})).status,'list_not_found');
   assert.equal((await bindListProposal(fakeClient(DB),listProposal({project:'Bernried',liste:'Klärungsliste',material:'kurz'}),{delegate:never})).status,'material_required');
   const unclear=await bindListProposal(fakeClient(DB),listProposal({project:'Haus',liste:'Klärungsliste',material:MATERIAL}),{delegate:never});
   assert.equal(unclear.status,'project_not_found');
@@ -82,4 +92,18 @@ test('calling the specialist: as the member, to the Office function, with a time
 test('the app line names the list and the project',()=>{
   assert.match(integrity,/if\(p\.kind==='list_rows'\)\{const k=Array\.isArray\(p\.vorschlaege\)\?p\.vorschlaege\.length:0;/);
   assert.match(integrity,/' für die '\+String\(p\.liste\|\|'Liste'\)/);
+});
+
+// The other lists of the Projektstart (29.11.2026): the same specialist, the row is named by the list's own field.
+test('a Fragenliste row goes to the same specialist and reads by its question',async()=>{
+  const db={...DB,office_projektdokumente:[...DB.office_projektdokumente,{id:'d2',project_id:'p1',art:'fragenliste'}]};
+  const asked=[];
+  const r=await bindListProposal(fakeClient(db),listProposal({project:'Bernried',liste:'Fragenliste',material:MATERIAL,hinweis:'nur Brandschutz'}),
+    {delegate:async body=>{asked.push(body);return {ok:true,data:{result:{vorschlaege:[
+      {art:'neu',zeile_id:null,nr:null,daten:{disziplin:'BRS',frage:'Braucht das Treppenhaus T2 eine Rauchabzugsöffnung?',status:'offen'},fundstelle:'Mail Antonia vom 27.11.',begruendung:'Frage des Brandschutzplaners.'}],hinweise:[]}}}}});
+  assert.deepEqual(asked,[{action:'vorschlaege',dokument_id:'d2',text:MATERIAL,quelle:'Gespräch mit dem Assistenten',hinweis:'nur Brandschutz'}]);
+  assert.equal(r.status,'ok');
+  assert.equal(r.proposal.liste,'Fragenliste');
+  assert.equal(r.proposal.art,'fragenliste');
+  assert.deepEqual(r.proposal.vorschlaege.map(v=>v.titel),['Braucht das Treppenhaus T2 eine Rauchabzugsöffnung?']);
 });

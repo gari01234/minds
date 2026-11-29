@@ -63,18 +63,18 @@ export const OFFICE_TOOLS = Object.freeze([
   {
     type: "function",
     name: "propose_list_rows",
-    description: "Propose new rows or changes for a project's Klärungsliste or Entscheidungsliste. The Projektdokumente specialist reads the material, checks the list's columns and the rows already there, and prepares the proposals with their source; the member confirms them, then they wait in the list until someone in the team takes them over or discards them. Never decisions.",
+    description: "Propose new rows or changes for one of a project's lists (Klärungsliste, Entscheidungsliste or a list of the Projektstart: Fachplanerbedarf, Schnittstellen, Fragenliste, Eingang, Planliste, Dokumente, Ausgaben, Verteiler, Austausch, Ablage). The Projektdokumente specialist reads the material, checks the list's columns and the rows already there, and prepares the proposals with their source; the member confirms them, then they wait in the list until someone in the team takes them over or discards them. Never decisions.",
     strict: false,
     parameters: { type: "object", properties: {
       project: { type: "string", description: "Project name or number." },
-      liste: { type: "string", enum: ["Klärungsliste", "Entscheidungsliste"] },
+      liste: { type: "string", enum: ["Klärungsliste", "Entscheidungsliste", "Fachplanerbedarf", "Schnittstellen", "Fragenliste", "Eingang", "Planliste", "Dokumente", "Ausgaben", "Verteiler", "Austausch", "Ablage"] },
       material: { type: "string", description: "In German: what should go into the list, from the conversation, with who said or wrote it and when (it becomes the source of each row)." },
       hinweis: { type: "string", description: "Optional: what the member wants, e.g. only open questions about the facade." }
     }, required: ["project", "liste", "material"] }
   }
 ]);
 
-export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.\nOFFICE · CAMBIOS: read_project_changes muestra qué cambió en los proyectos de la persona (Planner, Terminplan, listas, Desktop, Kostenberechnung, productos del proyecto), quién y cuándo, también lo que escribieron las IAs de las herramientas. Úsalo cuando pregunte qué ha pasado y antes de proponer un cambio en un proyecto, para partir del estado actual. No lo recites entero: di lo que importa. En el contexto, cambios_en_proyectos ya trae lo del último día (también lo que la persona pidió a la IA del Terminplan o de la Kostenberechnung, con su petición): tenlo presente sin recitarlo y menciónalo solo si importa para lo que habláis.\nOFFICE · FORMA DE TRABAJAR: lo que la persona te confirma sobre cómo trabajar («a partir de ahora …», también la estructura de tus mensajes de la mañana) lo propones con update_assistant_behavior. Queda en el servidor y vale en el chat, el mensaje de la mañana, Live y las rutinas, en todos sus aparatos; ella lo ve, lo cambia y lo deshace en «Mein Assistent → Arbeitsweise». Tú no cambias código, permisos, las reglas de la oficina ni lo de otras personas.\nOFFICE · DESEOS: si te pide algo que no puedes hacer porque necesita código nuevo o una función nueva del Office, dilo claro y ofrece note_wish: el deseo en alemán, en una o dos frases, como lo diría ella. Lo ven ella y la administración. Nunca para contraseñas ni datos personales.\nOFFICE · LISTAS: para la Klärungsliste o la Entscheidungsliste de un proyecto usa propose_list_rows con el material de la conversación (quién lo dijo o escribió y cuándo). El especialista de Projektdokumente comprueba las columnas y lo que ya está; tú no inventas filas. Tras confirmar, quedan como propuestas en la lista hasta que alguien del equipo las acepte o las descarte: dilo así. Nunca propongas decisiones. Para las demás listas todavía no hay especialista: dilo y ofrece note_wish.";
+export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.\nOFFICE · CAMBIOS: read_project_changes muestra qué cambió en los proyectos de la persona (Planner, Terminplan, listas, Desktop, Kostenberechnung, productos del proyecto), quién y cuándo, también lo que escribieron las IAs de las herramientas. Úsalo cuando pregunte qué ha pasado y antes de proponer un cambio en un proyecto, para partir del estado actual. No lo recites entero: di lo que importa. En el contexto, cambios_en_proyectos ya trae lo del último día (también lo que la persona pidió a la IA del Terminplan o de la Kostenberechnung, con su petición): tenlo presente sin recitarlo y menciónalo solo si importa para lo que habláis.\nOFFICE · FORMA DE TRABAJAR: lo que la persona te confirma sobre cómo trabajar («a partir de ahora …», también la estructura de tus mensajes de la mañana) lo propones con update_assistant_behavior. Queda en el servidor y vale en el chat, el mensaje de la mañana, Live y las rutinas, en todos sus aparatos; ella lo ve, lo cambia y lo deshace en «Mein Assistent → Arbeitsweise». Tú no cambias código, permisos, las reglas de la oficina ni lo de otras personas.\nOFFICE · DESEOS: si te pide algo que no puedes hacer porque necesita código nuevo o una función nueva del Office, dilo claro y ofrece note_wish: el deseo en alemán, en una o dos frases, como lo diría ella. Lo ven ella y la administración. Nunca para contraseñas ni datos personales.\nOFFICE · LISTAS: para las listas de un proyecto (Klärungsliste, Entscheidungsliste y las del Projektstart: Fachplanerbedarf, Schnittstellen, Fragenliste, Eingang, Planliste, Dokumente, Ausgaben, Verteiler, Austausch, Ablage) usa propose_list_rows con el material de la conversación (quién lo dijo o escribió y cuándo). El especialista de Projektdokumente comprueba las columnas y lo que ya está; tú no inventas filas. Tras confirmar, quedan como propuestas en la lista hasta que alguien del equipo las acepte o las descarte: dilo así. Nunca propongas decisiones.";
 
 const clip = (value, max) => String(value ?? "").replace(/\s+/gu, " ").trim().slice(0, max);
 const rawDate = value => (value == null ? "" : String(value).trim());
@@ -496,12 +496,27 @@ export async function recentProjectChanges(sb, me, { now = Date.now(), hours = 2
 // Paso 3 (Gari, 28.11.2026): the tool AIs become her specialists. For the Klärungsliste and the Entscheidungsliste the
 // specialist knows the columns, reads the rows already there (no duplicates) and gives every proposal its source; the
 // member confirms the card, then the proposals wait in the list for the team (office_projektdokument_vorschlaege).
-const LISTEN = Object.freeze({ klaerungsliste: "Klärungsliste", entscheidungsliste: "Entscheidungsliste" });
+// 29.11.2026 (Gari: «las demás listas con sus especialistas»): every list of the project; the specialist knows the columns
+// of each one from the Office's own list core.
+const LISTEN = Object.freeze({ klaerungsliste: "Klärungsliste", entscheidungsliste: "Entscheidungsliste", fachplanerbedarf: "Fachplanerbedarf",
+  schnittstellen: "Schnittstellen", fragenliste: "Fragenliste", eingang: "Eingang", planliste: "Planliste", dokumente: "Dokumente",
+  ausgaben: "Ausgaben", verteiler: "Verteiler", austausch: "Austausch", ablage: "Ablage" });
+// The field that names a row in each list (what the card shows).
+const LIST_KEY = Object.freeze({ klaerungsliste: "sachverhalt", entscheidungsliste: "thema", fachplanerbedarf: "disziplin", schnittstellen: "thema",
+  fragenliste: "frage", eingang: "disziplin", planliste: "titel", dokumente: "ergebnis", ausgaben: "anlass", verteiler: "empfaenger",
+  austausch: "fachplanung", ablage: "ordner" });
+// Other names people use for a list.
+const LIST_ALIAS = Object.freeze({ klarung: "klaerungsliste", klaerung: "klaerungsliste", entscheidung: "entscheidungsliste", entscheidungen: "entscheidungsliste",
+  fachplaner: "fachplanerbedarf", schnittstellenmatrix: "schnittstellen", liefermatrix: "schnittstellen", schnittstellenundliefermatrix: "schnittstellen",
+  fragen: "fragenliste", ruckfragenliste: "fragenliste", rueckfragenliste: "fragenliste", eingangderbeitrage: "eingang", eingangderfachplanungsbeitrage: "eingang",
+  plane: "planliste", plaene: "planliste", dokumentederlph3: "dokumente", versand: "ausgaben", versandnachweis: "ausgaben", austauschformate: "austausch",
+  ablagestruktur: "ablage" });
 const LIST_MATERIAL = 20000;
 
 /** @param {any} a */
 export function listProposal(a = {}) {
-  const art = { "klarungsliste": "klaerungsliste", "klaerungsliste": "klaerungsliste", "entscheidungsliste": "entscheidungsliste" }[fold(a?.liste).replace(/\s+/gu, "")] || null;
+  const key = fold(a?.liste).replace(/[^a-z0-9]+/gu, "");
+  const art = Object.keys(LISTEN).find(k => k === key || fold(LISTEN[k]).replace(/[^a-z0-9]+/gu, "") === key) || LIST_ALIAS[key] || null;
   return { kind: "list_rows", action: "create", project: clip(a?.project, 120), art, material: String(a?.material ?? "").trim().slice(0, LIST_MATERIAL), hinweis: clip(a?.hinweis, 600) || null };
 }
 
@@ -529,7 +544,7 @@ export async function callOfficeFunction({ url, authorization, apikey, fetchImpl
   }
 }
 
-const listRowText = (art, daten) => clip(art === "klaerungsliste" ? daten?.sachverhalt : daten?.thema, 200)
+const listRowText = (art, daten) => clip(daten?.[LIST_KEY[art]], 200)
   || clip(Object.values(daten || {}).find(v => typeof v === "string" && v.trim()), 200);
 
 /**
@@ -537,7 +552,7 @@ const listRowText = (art, daten) => clip(art === "klaerungsliste" ? daten?.sachv
  * @param {any} sb @param {any} p @param {{delegate:(body:any)=>Promise<any>,quelle?:string}} o @returns {Promise<any>}
  */
 export async function bindListProposal(sb, p, { delegate, quelle = "Gespräch mit dem Assistenten" }) {
-  if (!p?.art) return { status: "list_not_supported", guidance: "Only the Klärungsliste and the Entscheidungsliste have a specialist yet; say so and offer note_wish." };
+  if (!p?.art) return { status: "list_not_supported", lists: Object.values(LISTEN), guidance: "Not a list of the project; ask which of these lists is meant." };
   if (p.material.length < 20) return { status: "material_required", guidance: "Ask for, or gather from the conversation, what should go into the list, with who said it and when." };
   const found = await resolveProject(sb, p.project);
   if (found.status !== "ok") return found;
