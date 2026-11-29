@@ -48,7 +48,8 @@ const LABELS={projects:{p1:'2601 Wohnhaus Bernried'},people:{u1:'Edgar',u2:'Anto
 test('reading what changed is an Office tool, allowed without a card, read with the member\'s session',()=>{
   const tool=OFFICE_TOOLS.find(t=>t.name==='read_project_changes');
   assert.ok(tool&&OFFICE_TOOL_NAMES.has('read_project_changes'),'Window refuses it like the other Office tools');
-  assert.deepEqual(tool.parameters.properties.area.enum,['planner','terminplan','liste','desktop']);
+  // 29.11.2026: also the Kostenberechnung and the products of a project.
+  assert.deepEqual(tool.parameters.properties.area.enum,['planner','terminplan','liste','desktop','kosten','produkte']);
   assert.equal(tool.parameters.required,undefined,'everything is optional');
   assert.match(OFFICE_TOOL_RULES,/OFFICE · CAMBIOS: read_project_changes/);
   assert.match(OFFICE_TOOL_RULES,/antes de proponer un cambio en un proyecto/);
@@ -169,5 +170,35 @@ test('every Office chat turn knows the last day\'s changes, also the member\'s o
   assert.deepEqual(await recentProjectChanges(null,'u1'),[]);
   assert.match(chat,/const officeChangesPending=assistantProfile\.multi_user&&!background&&assistantUserId\n\s+\?recentProjectChanges\(supabaseClient\(req\),assistantUserId\)\.catch\(\(\)=>\[\]\):Promise\.resolve\(\[\]\);/);
   assert.match(chat,/\.\.\.\(officeChanges\.length\?\{cambios_en_proyectos:officeChanges\}:\{\}\),/);
-  assert.match(OFFICE_TOOL_RULES,/En el contexto, cambios_en_proyectos ya trae lo del último día \(también lo que la persona pidió a la IA del Terminplan, con su petición\)/);
+  assert.match(OFFICE_TOOL_RULES,/En el contexto, cambios_en_proyectos ya trae lo del último día \(también lo que la persona pidió a la IA del Terminplan o de la Kostenberechnung, con su petición\)/);
+});
+
+// Samantha also learns what changes in the Kostenberechnung and in a project's products (Gari, 29.11.2026: «Paso 3, lo
+// que falta: Kosten, Produkte …»). The database writes these events (migration office_kosten_produkte_ereignisse).
+test('Kostenberechnung and products read as German lines; a checked AI change names the request',()=>{
+  const labels={projects:{p:'2601 Bernried'},people:{u:'Edgar',a:'Antonia'},me:'u'};
+  const at={updated_at:'2026-11-29T10:00:00Z',project_id:'p'};
+  assert.equal(formatEreignis({...at,wer:'u',quelle:'ki',bereich:'kosten',art:'geaendert',titel:'Kostenberechnung LPH3',details:{
+    p2:{name:'KG 352 Parkett',alt:{kg:'352',titel:'Parkett',menge:'80',einheit:'m²',ep:'95'},neu:{kg:'352',titel:'Parkett',menge:'80',einheit:'m²',ep:'110'}},
+    p3:{name:'KG 362 Dach',alt:null,neu:{kg:'362',titel:'Dach',betrag:'18000'}},
+    'kg:342':{name:'KG 342',alt:{status:'offen'},neu:{status:'entfaellt'}},
+    _kostenstand:{alt:'2026-Q3',neu:'2026-Q4'},_anfrage:'Preis aus dem Angebot übernehmen'}},labels),
+    '29.11., 11:00 · 2601 Bernried · Kostenberechnung · KI, von dir bestätigt: «KG 352 Parkett»: EP 95 → 110; «KG 362 Dach» neu (Betrag 18000); «KG 342» entfällt; Kostenstand 2026-Q3 → 2026-Q4 (Anfrage: «Preis aus dem Angebot übernehmen»)');
+  // Set back within the same 10 minutes: nothing left to say.
+  assert.equal(formatEreignis({...at,wer:'a',quelle:'person',bereich:'kosten',art:'geaendert',titel:'Kostenberechnung LPH3',
+    details:{p1:{name:'KG 335 Außenwand',alt:{menge:'100'},neu:{menge:'100'}}}},labels),null);
+  assert.equal(formatEreignis({...at,wer:'a',quelle:'person',bereich:'kosten',art:'geaendert',titel:'Kostenberechnung LPH3',
+    details:{p1:{name:'KG 335 Außenwand',alt:{menge:'100',status:'offen'},neu:{menge:'120',status:'entfaellt'}},_weitere:7}},labels),
+    '29.11., 11:00 · 2601 Bernried · Kostenberechnung · Antonia: «KG 335 Außenwand»: Menge 100 → 120; Stand offen → entfällt; und 7 weitere');
+  assert.equal(formatEreignis({...at,wer:'a',quelle:'person',bereich:'kosten',art:'neu',titel:'Kostenberechnung LPH3',details:{}},labels),
+    '29.11., 11:00 · 2601 Bernried · Kostenberechnung · Antonia: «Kostenberechnung LPH3» neu');
+  assert.equal(formatEreignis({...at,wer:'a',quelle:'person',bereich:'produkte',art:'neu',titel:'Parkett Eiche · Bauwerk',details:{code:'PA-01',status:'vorgeschlagen'}},labels),
+    '29.11., 11:00 · 2601 Bernried · Produkte · Antonia: «Parkett Eiche · Bauwerk» neu (Code PA-01; Status vorgeschlagen)');
+  assert.equal(formatEreignis({...at,wer:'a',quelle:'person',bereich:'produkte',art:'geaendert',titel:'Parkett Eiche · Bauwerk',
+    details:{status:{alt:'vorgeschlagen',neu:'freigegeben'},raeume:{alt:null,neu:'Wohnen'}}},labels),
+    '29.11., 11:00 · 2601 Bernried · Produkte · Antonia: «Parkett Eiche · Bauwerk» geändert (Status vorgeschlagen → freigegeben; Räume – → Wohnen)');
+  assert.equal(formatEreignis({...at,wer:'a',quelle:'person',bereich:'produkte',art:'neu',anzahl:3,titel:'Parkett Eiche · Bauwerk',
+    details:{weitere:['Fliese Grau · Agrob','Putz Weiß · Knauf']}},labels),
+    '29.11., 11:00 · 2601 Bernried · Produkte · Antonia: 3 Produkte neu: «Parkett Eiche · Bauwerk», «Fliese Grau · Agrob», «Putz Weiß · Knauf»');
+  assert.match(OFFICE_TOOL_RULES,/Kostenberechnung, productos del proyecto/);
 });

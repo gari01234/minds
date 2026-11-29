@@ -42,12 +42,12 @@ export const OFFICE_TOOLS = Object.freeze([
   {
     type: "function",
     name: "read_project_changes",
-    description: "Read what changed recently in the member's Office projects (Planner tasks, the Terminplan, the lists, the Desktop): what, who and when, including what a tool's AI wrote. Read-only.",
+    description: "Read what changed recently in the member's Office projects (Planner tasks, the Terminplan, the lists, the Desktop, the Kostenberechnung, the products of a project): what, who and when, including what a tool's AI wrote. Read-only.",
     strict: false,
     parameters: { type: "object", properties: {
       project: { type: "string", description: "Optional: project name or number; leave out for all of the member's projects." },
       days: { type: "number", description: "How far back, 1 to 30 days (default 7)." },
-      area: { type: "string", enum: ["planner", "terminplan", "liste", "desktop"], description: "Optional: only this area." }
+      area: { type: "string", enum: ["planner", "terminplan", "liste", "desktop", "kosten", "produkte"], description: "Optional: only this area." }
     } }
   },
   {
@@ -74,7 +74,7 @@ export const OFFICE_TOOLS = Object.freeze([
   }
 ]);
 
-export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.\nOFFICE · CAMBIOS: read_project_changes muestra qué cambió en los proyectos de la persona (Planner, Terminplan, listas, Desktop), quién y cuándo, también lo que escribieron las IAs de las herramientas. Úsalo cuando pregunte qué ha pasado y antes de proponer un cambio en un proyecto, para partir del estado actual. No lo recites entero: di lo que importa. En el contexto, cambios_en_proyectos ya trae lo del último día (también lo que la persona pidió a la IA del Terminplan, con su petición): tenlo presente sin recitarlo y menciónalo solo si importa para lo que habláis.\nOFFICE · FORMA DE TRABAJAR: lo que la persona te confirma sobre cómo trabajar («a partir de ahora …», también la estructura de tus mensajes de la mañana) lo propones con update_assistant_behavior. Queda en el servidor y vale en el chat, el mensaje de la mañana, Live y las rutinas, en todos sus aparatos; ella lo ve, lo cambia y lo deshace en «Mein Assistent → Arbeitsweise». Tú no cambias código, permisos, las reglas de la oficina ni lo de otras personas.\nOFFICE · DESEOS: si te pide algo que no puedes hacer porque necesita código nuevo o una función nueva del Office, dilo claro y ofrece note_wish: el deseo en alemán, en una o dos frases, como lo diría ella. Lo ven ella y la administración. Nunca para contraseñas ni datos personales.\nOFFICE · LISTAS: para la Klärungsliste o la Entscheidungsliste de un proyecto usa propose_list_rows con el material de la conversación (quién lo dijo o escribió y cuándo). El especialista de Projektdokumente comprueba las columnas y lo que ya está; tú no inventas filas. Tras confirmar, quedan como propuestas en la lista hasta que alguien del equipo las acepte o las descarte: dilo así. Nunca propongas decisiones. Para las demás listas todavía no hay especialista: dilo y ofrece note_wish.";
+export const OFFICE_TOOL_RULES = "OFFICE · PLANNER: create_planner_task propone una tarea en el Planner de un proyecto del Office, que ve todo el equipo del proyecto; create_task sigue siendo para las tareas propias. Siempre es una propuesta que la persona confirma: no digas que ya está creada antes de que la confirme. Si el proyecto, el bucket o la persona no quedan claros, la herramienta devuelve opciones: pregunta en lugar de adivinar.\nOFFICE · DESKTOP: save_to_desktop propone guardar en el Desktop de un proyecto un archivo que generaste (artifact_id) o un texto de esta conversación (title y text, en Markdown). También es una propuesta: no digas que ya está guardado antes de que la persona confirme.\nOFFICE · CAMBIOS: read_project_changes muestra qué cambió en los proyectos de la persona (Planner, Terminplan, listas, Desktop, Kostenberechnung, productos del proyecto), quién y cuándo, también lo que escribieron las IAs de las herramientas. Úsalo cuando pregunte qué ha pasado y antes de proponer un cambio en un proyecto, para partir del estado actual. No lo recites entero: di lo que importa. En el contexto, cambios_en_proyectos ya trae lo del último día (también lo que la persona pidió a la IA del Terminplan o de la Kostenberechnung, con su petición): tenlo presente sin recitarlo y menciónalo solo si importa para lo que habláis.\nOFFICE · FORMA DE TRABAJAR: lo que la persona te confirma sobre cómo trabajar («a partir de ahora …», también la estructura de tus mensajes de la mañana) lo propones con update_assistant_behavior. Queda en el servidor y vale en el chat, el mensaje de la mañana, Live y las rutinas, en todos sus aparatos; ella lo ve, lo cambia y lo deshace en «Mein Assistent → Arbeitsweise». Tú no cambias código, permisos, las reglas de la oficina ni lo de otras personas.\nOFFICE · DESEOS: si te pide algo que no puedes hacer porque necesita código nuevo o una función nueva del Office, dilo claro y ofrece note_wish: el deseo en alemán, en una o dos frases, como lo diría ella. Lo ven ella y la administración. Nunca para contraseñas ni datos personales.\nOFFICE · LISTAS: para la Klärungsliste o la Entscheidungsliste de un proyecto usa propose_list_rows con el material de la conversación (quién lo dijo o escribió y cuándo). El especialista de Projektdokumente comprueba las columnas y lo que ya está; tú no inventas filas. Tras confirmar, quedan como propuestas en la lista hasta que alguien del equipo las acepte o las descarte: dilo así. Nunca propongas decisiones. Para las demás listas todavía no hay especialista: dilo y ofrece note_wish.";
 
 const clip = (value, max) => String(value ?? "").replace(/\s+/gu, " ").trim().slice(0, max);
 const rawDate = value => (value == null ? "" : String(value).trim());
@@ -293,12 +293,13 @@ export async function bindDesktopProposal(sb, p) {
 // The Office database notes every change of a project as a short event, whoever made it. Changes of the same thing by
 // the same person within 10 minutes are one event (the first «alt», the last «neu»), so something set back reads as
 // «alt» = «neu» and is left out here. Many things at once (a template, a folder of files) are one event with anzahl.
-const BEREICH = Object.freeze({ planner: "Planner", terminplan: "Terminplan", liste: "Liste", desktop: "Desktop" });
+const BEREICH = Object.freeze({ planner: "Planner", terminplan: "Terminplan", liste: "Liste", desktop: "Desktop", kosten: "Kostenberechnung", produkte: "Produkte" });
 const FELD = Object.freeze({ faellig: "fällig", start: "Start", status: "Status", zustaendig: "zuständig", spalte: "Spalte",
-  titel: "Titel", ordner: "Ordner", name: "Name", wieder_offen: "wieder offen", archiviert: "archiviert" });
+  titel: "Titel", ordner: "Ordner", name: "Name", wieder_offen: "wieder offen", archiviert: "archiviert",
+  code: "Code", raeume: "Räume", menge: "Menge", notiz: "Notiz" });
 const WORK_STATUS = Object.freeze({ not_started: "nicht begonnen", in_progress: "in Arbeit", waiting: "wartet", completed: "erledigt" });
-const NOUN = Object.freeze({ planner: "Aufgaben", desktop: "Dateien", liste: "Zeilen" });
-const AREAS = Object.freeze(["planner", "terminplan", "liste", "desktop"]);
+const NOUN = Object.freeze({ planner: "Aufgaben", desktop: "Dateien", liste: "Zeilen", produkte: "Produkte", kosten: "Kostenberechnungen" });
+const AREAS = Object.freeze(["planner", "terminplan", "liste", "desktop", "kosten", "produkte"]);
 const EVENT_COLUMNS = "id,project_id,bereich,art,titel,details,quelle,wer,anzahl,created_at,updated_at";
 
 /** A value as people read it: 2026-12-12 → 12.12.2026, true → ja, a status code → its German word. */
@@ -344,6 +345,35 @@ function terminplanText(d) {
   return parts.join("; ") + (more ? "; und " + more + " weitere" : "") + asked;
 }
 
+// A change of the Kostenberechnung as people read it (29.11.2026): «KG 335 Außenwand»: Menge 100 → 120; «KG 362 Dach» neu
+// (Betrag 18000); «KG 342» entfällt; Kostenstand 2026-Q3 → 2026-Q4. Unchanged positions (set back) are left out.
+const KOSTEN_FELD = Object.freeze({ kg: "KG", titel: "Bezeichnung", menge: "Menge", einheit: "Einheit", ep: "EP", betrag: "Betrag", status: "Stand" });
+const kostenWert = v => shown(v === "entfaellt" ? "entfällt" : v);
+function kostenWerte(x) {
+  if (!x || typeof x !== "object") return "";
+  return Object.entries(KOSTEN_FELD).filter(([k]) => k !== "kg" && k !== "titel" && x[k] !== undefined && x[k] !== null && x[k] !== "")
+    .map(([k, label]) => label + " " + kostenWert(x[k])).join(", ");
+}
+function kostenText(d) {
+  const keys = Object.keys(d).filter(k => !k.startsWith("_") && d[k] && typeof d[k] === "object" && !same(d[k].alt, d[k].neu));
+  const more = (Number(d._weitere) || 0) + Math.max(0, keys.length - 6);
+  const parts = keys.slice(0, 6).map(k => {
+    const x = d[k], name = quoted(x.name || "Position");
+    if (k.startsWith("kg:")) return name + (x.neu?.status === "entfaellt" ? " entfällt" : " wieder offen");
+    if (!x.alt) return name + " neu" + (kostenWerte(x.neu) ? " (" + kostenWerte(x.neu) + ")" : "");
+    if (!x.neu) return name + " gelöscht";
+    const changed = Object.entries(KOSTEN_FELD).filter(([f]) => !same(x.alt[f], x.neu[f]))
+      .map(([f, label]) => label + " " + kostenWert(x.alt[f]) + " → " + kostenWert(x.neu[f]));
+    return name + (changed.length ? ": " + changed.join("; ") : " geändert");
+  });
+  if (isChange(d._kostenstand) && !same(d._kostenstand.alt, d._kostenstand.neu))
+    parts.push("Kostenstand " + shown(d._kostenstand.alt) + " → " + shown(d._kostenstand.neu));
+  if (!parts.length && !more) return null;
+  const asked = typeof d._anfrage === "string" && d._anfrage.trim() ? " (Anfrage: " + quoted(d._anfrage) + ")" : "";
+  if (!parts.length) return more + " Positionen geändert" + asked;
+  return parts.join("; ") + (more ? "; und " + more + " weitere" : "") + asked;
+}
+
 /** One readable German line per event, for the model and for the morning message; null when nothing is left to say
  * (everything set back). Pure. */
 export function formatEreignis(e, { projects = {}, people = {}, me = null, timeZone = "Europe/Berlin" } = {}) {
@@ -355,6 +385,8 @@ export function formatEreignis(e, { projects = {}, people = {}, me = null, timeZ
   let what;
   if (e.bereich === "terminplan") {
     what = terminplanText(d);
+  } else if (e.bereich === "kosten" && e.art === "geaendert") {
+    what = kostenText(d);
   } else {
     const verb = { neu: e.bereich === "desktop" ? "abgelegt" : "neu", geaendert: "geändert", erledigt: "erledigt", geloescht: "gelöscht" }[e.art] || "geändert";
     const zeile = typeof d.zeile === "string" && d.zeile.trim() ? d.zeile.trim() : null;
