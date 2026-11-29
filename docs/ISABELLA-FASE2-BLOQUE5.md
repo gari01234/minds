@@ -36,7 +36,9 @@ El enlace `./live/` sigue funcionando sin JavaScript, como página propia. Enton
 
 La duración máxima de una sesión era entonces de 90 segundos; desde el 28.11 no hay límite fijo (sección siguiente).
 
-Prueba: `tests/isabella-live-im-chat.test.mjs`. Publicar la PWA; no cambia ninguna función ni hay migración.
+Prueba: `tests/isabella-live-im-chat.test.mjs` (desde el 29.11, `tests/isabella-voz-en-el-chat.test.mjs`). Publicar la PWA; no cambia ninguna función ni hay migración.
+
+Desde el 29.11 ya no hay hoja: la voz va dentro del chat (sección «La voz dentro del chat»).
 
 ## Live como en Claude: sin límite fijo y con su propio botón (28.11.2026)
 
@@ -47,3 +49,17 @@ Gari decidió, después de ver cómo lo hace Claude: «hazlo así como recomiend
 - **Textos:** las líneas de Live que se veían solo en español también salen en alemán en el Office, y el alemán usa «Sie».
 
 Prueba: `tests/isabella-gpt-live-pilot.test.mjs`, `tests/isabella-live-im-chat.test.mjs`, `tests/isabella-canonical-voice-replies.test.mjs`. Publicar la PWA; no cambia ninguna función ni hay migración.
+
+## La voz dentro del chat, sin hoja (29.11.2026)
+
+Gari, con una captura de la hoja: «aun falta porque integres la voz al chat y que no habrá una nueva pestaña … Así no funciona tampoco en Claude o en GPT». ChatGPT lleva la voz dentro del chat desde el 25.11.2025 (transcripción en vivo en la conversación y «End» para volver al texto); en Claude la onda junto al micrófono la empieza y «Stop» la termina.
+
+- **Empieza al tocar la onda.** No hay hoja, marco, reproductor ni botón «Iniciar». `live/voice-chat.js` convierte el campo de mensaje en la **barra de voz**: la onda (escucha, habla, consulta), el estado en una línea («Te escucho», «Isabella habla», «Isabella lo está consultando…»), silenciar el micrófono, ajustes y «Finalizar».
+- **Lo que se dice se ve en el chat mientras se dice**, debajo de la conversación (`.voice-live-turns`). Cuando un turno queda guardado (recibo de `save_transcript` comprobado) el chat se vuelve a leer y la línea provisional se va: ahí ya está el turno de verdad.
+- **Ajustes** (el botón de la barra, como en Claude): la voz y «Revisar lo que entendió antes de consultar». Se guardan en este aparato (`minds-voice-settings`). La revisión viene **apagada**, como en Claude y ChatGPT: lo que se delega va al chat canónico, que solo propone; las tarjetas se confirman igual que siempre. Con la revisión encendida, el texto aparece debajo de la conversación con «Consultar» y «Descartar».
+- **iOS:** el audio empieza a reproducirse dentro del mismo toque; si el sistema lo bloquea aparece «Activar sonido» en la barra.
+- **El motor es el de `live.js`:** GPT-Live por WebRTC; las preguntas y acciones van delegadas a `isabella-chat` con `voice_delegation`, una sola vez y nunca repetidas si el resultado no está claro; solo una respuesta con comprobante se pasa a la voz; 2 minutos sin hablar cierran la conversación.
+- **Office:** guarda lo que dice la persona y, desde ahora, también **la respuesta comprobada** de cada pregunta hablada (`isabella-chat`, perfil multiusuario, resultado `answered` sin propuestas, `metadata.modality: "voice"`). Lo que la voz dice por su cuenta se ve mientras habla, marcado «gesprochen», pero no se guarda (regla V3). En Window todo queda como antes: Isabella guarda los dos lados.
+- La página `./live/` sigue existiendo para probar el audio sola; el chat solo la abre si la voz no puede empezar aquí.
+
+Prueba: `tests/isabella-voz-en-el-chat.test.mjs`, `tests/isabella-canonical-voice-replies.test.mjs`; en el Office, una prueba en Chromium con WebRTC simulado. Publicar la PWA y desplegar `isabella-chat` (sin migración).
