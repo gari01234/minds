@@ -91,6 +91,6 @@ test('Build 71 native presence remains wired into the current PWA',()=>{
   const sw=read('apps/isabella/sw.js');
   assert.ok(shell.includes('id="currentBuildInfo"'));
   assert.ok(index.includes('shell.js?v=113'));
-  assert.ok(index.includes('app.js?v=151'));
-  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v202'"));
+  assert.ok(index.includes('app.js?v=152'));
+  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v203'"));
 });

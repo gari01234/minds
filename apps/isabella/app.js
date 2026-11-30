@@ -1325,6 +1325,19 @@ function naturalDay(day,now=new Date()){
   return 'el '+weekday+' '+d+' de '+target.toLocaleDateString('es-ES',{month:'long'})+(y!==now.getFullYear()?' de '+y:'');
 }
 function naturalList(values){const xs=values.filter(Boolean);return xs.length<2?(xs[0]||''):xs.slice(0,-1).join(', ')+' y '+xs[xs.length-1]}
+// The hours of an event as they were saved (Gari, 30.11.2026: a Termin is confirmed with its hours, not only its day).
+// A direct creation carries them from the canonical row (start/end); a proposal from time and duration_minutes.
+function eventHours(p){
+  if(p?.kind!=='event')return null;
+  if(/^\d{2}:\d{2}$/.test(String(p.start||'')))return {start:p.start,end:/^\d{2}:\d{2}$/.test(String(p.end||''))&&p.end!==p.start?p.end:''};
+  const t=/^(\d{1,2}):(\d{2})$/.exec(String(p.time||''));
+  if(!t)return null;
+  const start=t[1].padStart(2,'0')+':'+t[2],minutes=Number(p.duration_minutes),total=Number(t[1])*60+Number(t[2])+minutes;
+  if(!(minutes>0)||total>=24*60)return {start,end:''};
+  return {start,end:String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0')};
+}
+const hoursShort=p=>{const h=eventHours(p);return !h?'':h.start+(h.end&&!p.duration_defaulted?'–'+h.end:'')};
+const byDayAndHour=list=>[...list].sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(eventHours(a)?.start||'').localeCompare(String(eventHours(b)?.start||'')));
 function confirmationText(items,now=new Date()){
   // System receipt (Phase 1, step 3): states what is now in the calendar or tasks, without speaking as Isabella.
   const list=(Array.isArray(items)?items:[items]).filter(Boolean);
@@ -1332,17 +1345,18 @@ function confirmationText(items,now=new Date()){
   const title=p=>String(p.title||p.target_title||'').trim(),when=p=>naturalDay(p.date,now);
   const isCreate=p=>(p.action||'create')==='create';
   if(list.length===1){
-    const p=list[0],t=title(p),w=when(p);
-    if(isCreate(p))return p.kind==='event'?'«'+t+'» está en tu calendario'+(w?' '+w:'')+(p.duration_defaulted?' · 1 h · editable':'')+'.':'«'+t+'» está en tus tareas'+(w?' para '+w:'')+'.';
+    const p=list[0],t=title(p),w=when(p),h=eventHours(p);
+    const hours=!h?'':(p.duration_defaulted||!h.end?', a las '+h.start:', de '+h.start+' a '+h.end);
+    if(isCreate(p))return p.kind==='event'?'«'+t+'» está en tu calendario'+(w?' '+w:'')+hours+(p.duration_defaulted?' · 1 h · editable':'')+'.':'«'+t+'» está en tus tareas'+(w?' para '+w:'')+'.';
     if(t)return w?'«'+t+'» queda para '+w+'.':'Actualizado: «'+t+'».';
     return w?'La tarea queda para '+w+'.':'Actualizado.';
   }
   if(list.every(isCreate)){
     const kinds=new Set(list.map(p=>p.kind)),noun=kinds.size===1&&kinds.has('event')?'eventos':kinds.size===1?'tareas':'elementos';
     const done=noun==='tareas'?'añadidas':'añadidos';
-    const days=new Set(list.map(when));
-    if(days.size===1){const w=[...days][0];return list.length+' '+noun+' '+done+(w?' para '+w:'')+': '+naturalList(list.map(title))+'.'}
-    return list.length+' '+noun+' '+done+': '+naturalList(list.map(p=>title(p)+(when(p)?' ('+when(p)+')':'')))+'.';
+    const days=new Set(list.map(when)),sorted=byDayAndHour(list);
+    if(days.size===1){const w=[...days][0];return list.length+' '+noun+' '+done+(w?' para '+w:'')+': '+naturalList(sorted.map(p=>title(p)+(hoursShort(p)?' ('+hoursShort(p)+')':'')))+'.'}
+    return list.length+' '+noun+' '+done+': '+naturalList(sorted.map(p=>{const x=[when(p),hoursShort(p)].filter(Boolean).join(', ');return title(p)+(x?' ('+x+')':'')}))+'.';
   }
   return 'Guardados '+list.length+' cambios.';
 }
@@ -2215,6 +2229,8 @@ async function applyVerifiedTaskCreate(p,opts={}){
  * equality are mandatory, including on replay after a network interruption.
  */
 async function applyDirectCalendarCreate(p){
+  // Local clock time of a saved timestamp: the receipt says the hours as they are in the calendar.
+  const clockOf=iso=>{const d=new Date(iso);return Number.isNaN(d.getTime())?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
   const sb=window.MINDS_SUPABASE;
   if(!sb||!p||!['task','event'].includes(p.kind)||p.action!=='create'||
      !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(p.request_id||'')))
@@ -2253,6 +2269,7 @@ async function applyDirectCalendarCreate(p){
   return {receipt_id:receipt.receipt_id,request_id:p.request_id,
     kind:p.kind,title:row.title,action:'create',
     date:p.kind==='task'?(row.due_date||null):new Date(row.starts_at).toLocaleDateString('sv-SE'),
+    ...(p.kind==='event'&&!row.all_day?{start:clockOf(row.starts_at),end:clockOf(row.ends_at)}:{}),
     duration_defaulted:p.kind==='event'&&p.duration_defaulted===true,
     when:p.kind==='task'?(row.due_date||'sin fecha'):new Date(row.starts_at).toLocaleString('es-ES'),
     entity_client_key:receipt.entity_client_key,entity_id:receipt.entity_id};
@@ -2563,12 +2580,16 @@ async function handle(text,attachments=[],replyTo=null,options={}){
         !window.MINDS_TURN_INTEGRITY.isSystemNotice?.(result.isabella_reply)?result.isabella_reply.trim().slice(0,1500):'';
       const directBatch=directCreationBatch(result,integrity);
       if(directBatch){
-        if(isabellaProse)say('assistant',isabellaProse,{metadata:{exposure_scope:exposure,commentary_for:'direct_creation'}});
         const committed=[],failed=[];
         for(const p of directBatch){
           try{committed.push(await applyDirectCalendarCreate(p))}
           catch(e){failed.push({proposal:p,reason:String(e?.message||e)})}
         }
+        // Gari, 30.11.2026: her own words, even «ya está», go above the app's line once every entry is saved;
+        // if one failed, only words that do not claim it is done.
+        const directProse=typeof result?.direct_prose==='string'?result.direct_prose.trim().slice(0,4000):'';
+        const words=!failed.length&&committed.length&&directProse?directProse:isabellaProse;
+        if(words)say('assistant',words,{metadata:{exposure_scope:exposure,commentary_for:'direct_creation'}});
         const text=committed.length?confirmationText(committed):'';
         const missing=failed.map(x=>'«'+String(x.proposal?.title||'sin título')+'»');
         const report=failed.length

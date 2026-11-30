@@ -31,3 +31,13 @@ export function verifiedPendingProse(text,{maxChars=1500}={}){
   if(claimsCompletion(t))return null;
   return t;
 }
+
+/* Direct creation (Gari, 30.11.2026: «le di una explicación y solo me respondió con "Eingetragen"»).
+ * When the app saves what Gari asked for at once, her words may say it is done: the app shows them only after
+ * it saved every entry, above its own line with what was saved. A structural field, not a phrase filter: the
+ * engine sets it only on a turn whose whole batch is a direct creation. */
+/** @returns {string|null} */
+export function directReplyProse(text,{maxChars=4000}={}){
+  const t=String(text||"").trim();
+  return t&&t.length<=maxChars?t:null;
+}

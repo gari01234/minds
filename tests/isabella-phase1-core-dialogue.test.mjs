@@ -9,7 +9,7 @@ import {readFileSync} from 'node:fs';
 import {ISABELLA_CORE,isabellaCoreInstructions,capabilityNotes,coreConversationContext,toolNamesOf} from '../supabase/functions/_shared/isabella-core.mjs';
 import {leanConversationContext} from '../supabase/functions/_shared/light-conversation-context.mjs';
 import {dialogueTurnInput,boundedScopedTurn,localStamp} from '../supabase/functions/_shared/turn-capability-contract.mjs';
-import {claimsCompletion,verifiedPendingProse} from '../supabase/functions/_shared/reply-verification.mjs';
+import {claimsCompletion,verifiedPendingProse,directReplyProse} from '../supabase/functions/_shared/reply-verification.mjs';
 import {presenceGate,presenceMoment,presenceMessage,runIsabellaPresence,PRESENCE_INSTRUCTIONS,PRESENCE_SCHEMA,trustedPresenceWorkflow,presenceKey} from '../supabase/functions/_shared/isabella-presence.mjs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const chat=read('supabase/functions/isabella-chat/index.ts');
@@ -141,7 +141,22 @@ test('Step 7: pending changes — her words travel only when they do not claim i
   assert.match(chat,/"Todavía no está aplicado: Gari lo confirma en la tarjeta\. No digas que está hecho\."/);
   // The app line stays the authority: her words go first, the system line with the card right after.
   assert.match(app,/if\(isabellaProse&&receiptText\)say\('assistant',isabellaProse,\{metadata:\{exposure_scope:exposure,commentary_for:'review'\}\}\);\n\s+sayKeyed\(receiptText\?null:assistantKeyFor\(durableRequestId\),'assistant',verifiedReply/);
-  assert.match(app,/if\(isabellaProse\)say\('assistant',isabellaProse,\{metadata:\{exposure_scope:exposure,commentary_for:'direct_creation'\}\}\);/);
+  // A direct creation (Gari, 30.11.2026): her own words, even «ya está», once every entry is saved; otherwise only
+  // the words that do not claim it is done.
+  assert.match(app,/const words=!failed\.length&&committed\.length&&directProse\?directProse:isabellaProse;\n\s+if\(words\)say\('assistant',words,\{metadata:\{exposure_scope:exposure,commentary_for:'direct_creation'\}\}\);/);
+  assert.ok(app.indexOf('const words=!failed.length')>app.indexOf('committed.push(await applyDirectCalendarCreate(p))'),'her words come after the save');
+});
+
+test('Direct creation: her words are the reply, and travel to the app as direct_prose',()=>{
+  assert.equal(directReplyProse('  Ya está: el trayecto va de 12:30 a 14:00.  '),'Ya está: el trayecto va de 12:30 a 14:00.');
+  assert.equal(directReplyProse(''),null);
+  assert.equal(directReplyProse('x'.repeat(4001)),null);
+  assert.match(chat,/const directProse=directAuthorization\?directReplyProse\(modelProse\):null;/);
+  assert.match(chat,/reply=directAuthorization\?\(directProse\|\|voice\.direct_pending\):calendarProposalReply/);
+  assert.match(chat,/direct_prose:directProse,/);
+  assert.match(chat,/\.\.\.\(directAuthorization\?\{direct_create:true\}:\{\}\)/);
+  for(const must of ['Responde a todo lo que dijo, no solo a lo que pidió hacer','no la copies; nombra lo que calculaste o dedujiste tú',
+    'lo que añadiste por tu cuenta','sin contar tus precauciones internas'])assert.ok(ISABELLA_CORE.includes(must),must);
 });
 
 test('Step 8: the gate — once a day, waking hours, never while Gari is talking, a small call budget',()=>{

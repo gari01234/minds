@@ -119,11 +119,11 @@ test('Build 79 PWA assets are aligned',()=>{
   assert.ok(shell.includes('id="currentBuildInfo"'));
   assert.ok(index.includes('app.css?v=70'));
   assert.ok(index.includes('shell.js?v=113'));
-  assert.ok(index.includes('app.js?v=151'));
+  assert.ok(index.includes('app.js?v=152'));
   assert.ok(index.includes('work.js?v=34'));
   assert.ok(index.includes('ambient.js?v=2'));
   assert.ok(index.includes('../shared/human-surface.js?v=2'));
-  assert.ok(sw.includes("isabella-shell-v202"));
+  assert.ok(sw.includes("isabella-shell-v203"));
   assert.ok(sw.includes("'./ambient.js?v=2'"));
 });
 
