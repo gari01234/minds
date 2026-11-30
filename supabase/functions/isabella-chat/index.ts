@@ -19,7 +19,7 @@ import {leanConversationEligible,leanConversationContext,lightWorkConversationCo
 import {isabellaCoreInstructions,coreConversationContext,workCoreConversationContext,ISABELLA_CORE_VERSION} from "../_shared/isabella-core.mjs";
 import {CORE_DETAILS} from "../_shared/isabella-core-details.mjs";
 import {resolveAssistantProfile,profileFirstName,profileInstructions,profileTools,officeToolAllowed,profileAssistantForUser,OFFICE_RELATIONSHIP_POLICY} from "../_shared/assistant-profile.mjs";
-import {verifiedPendingProse} from "../_shared/reply-verification.mjs";
+import {verifiedPendingProse,directReplyProse} from "../_shared/reply-verification.mjs";
 import {workRadar} from "../_shared/isabella-radar.mjs";
 import {readOfficeTerminplanMilestones} from "../_shared/office-terminplan.mjs";
 import {canonicalAssistantRow,failureNotice,isOutOfCredit} from "../_shared/chat-delivery.mjs";
@@ -4322,8 +4322,11 @@ pregunta cuál.`;
   // unverified model prose with a deterministic status; no phrase filters.
   const reviewAttemptWithoutReceipt=unregisteredReviewAttempt(usedTools,toolProposals,policyMode);
   const directAuthorization=providerWebSeen||voiceDelegation?null:authorizedDirectBatch(toolProposals,directAuthorizedIds,usedTools);
+  // Gari, 30.11.2026 («le di una explicación y solo me respondió con "Eingetragen"»): on a direct creation her own
+  // words are the reply, one entry or several; the app shows them once every entry is saved, above its own line.
+  const directProse=directAuthorization?directReplyProse(modelProse):null;
   if(toolProposals.length===1){
-    reply=directAuthorization?voice.direct_pending:calendarProposalReply(toolProposals[0],assistantProfile.id)||reply;
+    reply=directAuthorization?(directProse||voice.direct_pending):calendarProposalReply(toolProposals[0],assistantProfile.id)||reply;
   }else if(reviewAttemptWithoutReceipt){
     // The attempted write was never admitted as a reviewable proposal.
     // Do not imply a new card or a successful DB mutation.
@@ -4366,7 +4369,8 @@ pregunta cuál.`;
     });
     // Her own words travel with the card (Office rebuilds the chat from this row).
     if(!card||!await persistServerAssistantTurn(req,{...card,
-      metadata:{...card.metadata,review_proposals:toolProposals,...(isabellaReply?{assistant_prose:isabellaReply}:{})}}))
+      metadata:{...card.metadata,review_proposals:toolProposals,...(isabellaReply?{assistant_prose:isabellaReply}:{}),
+        ...(directAuthorization?{direct_create:true}:{})}}))
       return json({error:"office_assistant_delivery_unverified",
         message:"Die Antwort konnte nicht als überprüfter Chat-Eintrag gespeichert werden."},503);
   }
@@ -4381,6 +4385,7 @@ pregunta cuál.`;
     quick_replies:quickReplies,
     pending_intent:null,
     direct_authorization:directAuthorization,
+    direct_prose:directProse,
     isabella_reply:isabellaReply,
     conversation_id:conversationInfo.id||null,
     exposure_scope:exposureScope

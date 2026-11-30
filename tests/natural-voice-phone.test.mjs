@@ -18,6 +18,14 @@ test('Confirmations read like a person: one sentence, natural dates, no internal
   assert.equal(confirmationText([{kind:'task',action:'update',title:'Treppen',date:'2026-11-03'}],NOW),'«Treppen» queda para el martes.');
   assert.equal(confirmationText([{kind:'event',action:'create',title:'Jour fixe',date:'2026-11-02'}],NOW),'«Jour fixe» está en tu calendario mañana.');
   assert.match(confirmationText([{kind:'task',title:'A',date:'2026-11-01'},{kind:'task',title:'B',date:'2026-11-02'}],NOW),/^2 tareas añadidas: A \(hoy\) y B \(mañana\)\.$/);
+  // A Termin is confirmed with its hours as they are in the calendar (Gari, 30.11.2026), in the order of the day.
+  const ev=(title,date,start,end,extra={})=>({kind:'event',action:'create',title,date,start,end,...extra});
+  assert.equal(confirmationText([ev('Jour fixe','2026-11-02','14:00','16:00')],NOW),'«Jour fixe» está en tu calendario mañana, de 14:00 a 16:00.');
+  assert.equal(confirmationText([ev('Jour fixe','2026-11-02','10:00','11:00',{duration_defaulted:true})],NOW),'«Jour fixe» está en tu calendario mañana, a las 10:00 · 1 h · editable.');
+  assert.equal(confirmationText([{kind:'event',action:'create',title:'Jour fixe',date:'2026-11-02',time:'9:30',duration_minutes:45}],NOW),'«Jour fixe» está en tu calendario mañana, de 09:30 a 10:15.');
+  assert.equal(confirmationText([ev('Reunión','2026-11-02','14:00','16:00'),ev('Ida','2026-11-02','12:30','14:00'),ev('Vuelta','2026-11-02','16:00','17:30')],NOW),
+    '3 eventos añadidos para mañana: Ida (12:30–14:00), Reunión (14:00–16:00) y Vuelta (16:00–17:30).');
+  assert.equal(confirmationText([ev('A','2026-11-01','10:00','11:00'),{kind:'task',action:'create',title:'B',date:'2026-11-02'}],NOW),'2 elementos añadidos: A (hoy, 10:00–11:00) y B (mañana).');
   // No user-facing "Supabase" in chat confirmations or task saving.
   for(const s of ['Confirmé en Supabase','verificado en Supabase','Guardando en Supabase','verificada en Supabase','He guardado y verificado'])assert.ok(!app.includes(s),s);
   assert.ok(!read('apps/isabella/turn-integrity.js').includes('recibo de ejecución'));
