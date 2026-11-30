@@ -29,7 +29,7 @@ const moments=[
     const cycle=app.slice(app.indexOf('async function afterSync(){'),app.indexOf('/* Dear: Thoughts stays authoritative'));
     assert.doesNotMatch(cycle,/maybeCuriosityQuestion\(\)/);
     assert.match(PRESENCE_INSTRUCTIONS,/No hagas preguntas para conocerle «en general»/);
-    assert.ok(ISABELLA_CORE.includes('nunca para rellenar un perfil'));
+    assert.ok(ISABELLA_CORE.includes('nunca preguntes para rellenar un perfil'));
   }],
   ['04 · «semana pesada, con la familia»','quedarse ahí, sin saltar a lo operativo',()=>{
     assert.ok(ISABELLA_CORE.includes('Lo operativo va después.'));

@@ -75,7 +75,7 @@ test('both arms assemble, and the published one sends the same instructions ever
   const legacy=out.results.assembly.map(r=>r.arms.find(a=>a.arm==='legacy'));
   // The published arm: one text, the same on every turn except a Work thread and a skill catalogue.
   assert.ok(new Set(own.map(a=>a.instructions_chars)).size<=4,'own instructions vary more than expected');
-  assert.ok(Math.max(...own.map(a=>a.instructions_chars))<24500);
+  assert.ok(Math.max(...own.map(a=>a.instructions_chars))<24600,'presupuesto: 24.600 desde la viñeta «Conversa, no despaches» (30.11.2026)');
   // The old path changed its instructions from the router's verdict, by up to twice as much.
   assert.ok(Math.max(...legacy.map(a=>a.instructions_chars))>45000);
   assert.ok(Math.max(...legacy.map(a=>a.context_chars))>Math.max(...own.map(a=>a.context_chars)));

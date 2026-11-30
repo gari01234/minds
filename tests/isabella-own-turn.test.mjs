@@ -118,7 +118,8 @@ test('one stable text for every turn of a conversation: core, relationship and w
   // No long block, whatever the turn is about: nothing here depends on a verdict about the message.
   assert.doesNotMatch(text,/DETALLE PARA ESTE TURNO|DETALLE WORK PARA ESTE TURNO/);
   assert.equal(text,turnInstructions({relationship,tools,skills,context:{active_mission_runs:[{id:1}],active_commitments:[{id:2}]}}));
-  assert.ok(text.length<24000,String(text.length));
+  // 24.100 desde el 30.11.2026: la viñeta «Conversa, no despaches» (preguntas naturales, aprobada por Gari) añadió ~80 caracteres.
+  assert.ok(text.length<24100,String(text.length));
   // A Work thread adds one paragraph.
   const thread=turnInstructions({relationship,tools,skills,thread:true});
   assert.match(thread,/ESTE HILO: estás en un Thread de Work \(current_work_thread\)/);

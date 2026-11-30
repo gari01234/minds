@@ -65,7 +65,7 @@ test('Global turns carry the radar (core and light); Work routes keep their own 
 test('Initiative: she brings up what matters, offers concrete help, stays in personal moments',()=>{
   for(const must of ['No esperes a que te lo pidan todo','radar_work','probablemente no ha visto','aunque te haya preguntado por otra cosa',
     'Propón lo que puedes hacer por él de verdad','Preparar y enseñar está bien; aplicar sin su confirmación, no',
-    'Si te pregunta por un día, mira también lo que viene después','En un momento personal','una propuesta concreta que puedes cumplir no es un cierre de cortesía'])
+    'Si te pregunta por un día, mira también lo que viene después','En un momento personal','termina con una sola pregunta concreta','Lo vacío («¿Algo más?», «Si necesitas algo…») sobra'])
     assert.ok(ISABELLA_CORE.includes(must),must);
   assert.doesNotMatch(ISABELLA_CORE,/Como mucho una pregunta/);
   assert.doesNotMatch(ISABELLA_CORE,/Lo operativo va después, y solo si hace falta/);
