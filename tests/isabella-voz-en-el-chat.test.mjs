@@ -75,6 +75,9 @@ test('Office keeps the checked answer to a spoken question; Window keeps the voi
   assert.match(block,/if\(voiceDelegation&&assistantProfile\.multi_user&&browserTurn&&!toolProposals\.length&&outcomeReceipt\.outcome==="answered"\)/);
   assert.match(block,/author:assistantProfile\.assistant_id,outcome:"answered"/);
   assert.match(block,/metadata:\{\.\.\.row\.metadata,modality:"voice"\}/);
+  // Code review 30.11.2026: a failed save must not pass as delivered (the voice would say "it is in the chat").
+  assert.match(block,/if\(!row\|\|!await persistServerAssistantTurn\(req,\{\.\.\.row,metadata:\{\.\.\.row\.metadata,modality:"voice"\}\}\)\)\s*return json\(\{error:"office_assistant_delivery_unverified"/);
+  assert.doesNotMatch(block,/if\(row\)await persistServerAssistantTurn/);
   // The ordinary turn is still not written twice for a spoken question.
   assert.match(chat,/const serverPersisted=!voiceDelegation&&browserReceiptSaved&&browserTurn/);
 });
