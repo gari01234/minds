@@ -47,7 +47,7 @@ test('the turn: drafts on the deeper model with medium effort, a card in the rep
   const server=read('supabase/functions/isabella-chat/index.ts');
   assert.match(server,/read_project_list:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow"/);
   assert.match(server,/if\(assistantProfile\.id==="office"&&!deeperModel&&model!==deepModel\(modelEnv\(\)\)&&calls\.some\(\(x:any\)=>x\.name==="entwurf_zeigen"\)&&\n       !\(!fastAgenda&&!boundedGlobalChat&&conversationInfo\.id\)\)\{\n      deeperModel=\{model:deepModel\(modelEnv\(\)\),tier:"deep",reason:"writing"\};\n      model=deeperModel\.model;reasoningEffort="medium";\n      progress\?\.\("writing"\);/);
-  assert.match(server,/\}else if\(call\.name==="entwurf_zeigen"\)\{\n        const entwurf=entwurfAusArgs\(args\);\n        if\(entwurf\.status==="ok"\)messageDraft=entwurf\.entwurf;/);
+  assert.match(server,/\}else if\(call\.name==="entwurf_zeigen"\)\{\n        const entwurf:any=entwurfAusArgs\(args\);\n        if\(entwurf\.status==="ok"\)messageDraft=entwurf\.entwurf;/);
   assert.match(server,/const draftRow=\(row:any\)=>row&&messageDraft\?\{\.\.\.row,metadata:\{\.\.\.row\.metadata,message_draft:messageDraft\}\}:row;/);
   assert.match(server,/\.\.\.\(directAuthorization\?\{direct_create:true\}:\{\}\),\.\.\.\(messageDraft\?\{message_draft:messageDraft\}:\{\}\)\}\}\)\)/);
   assert.match(server,/exposure_scope:exposureScope,\n    message_draft:messageDraft\n  \};/);

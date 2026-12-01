@@ -4172,7 +4172,7 @@ pregunta cuál.`;
       }else if(call.name==="think_deeper"){
         outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify({status:"ok",note:"Sigues con tu razonamiento más capaz. Continúa con la petición."})});
       }else if(call.name==="entwurf_zeigen"){
-        const entwurf=entwurfAusArgs(args);
+        const entwurf:any=entwurfAusArgs(args);
         if(entwurf.status==="ok")messageDraft=entwurf.entwurf;
         outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(entwurf.status==="ok"
           ?{status:"shown",varianten:entwurf.entwurf.varianten.length,
