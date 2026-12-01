@@ -53,8 +53,8 @@ test('90.8.3: menu reports current release and PWA pins all changed assets',()=>
   const sw=read('apps/isabella/sw.js');
   const shell=read('apps/isabella/shell.js');
   assert.match(shell,/id="currentBuildInfo"/);
-  for(const asset of ['app.js?v=152','ai.js?v=62','shell.js?v=113','sync.js?v=pwa41']){
+  for(const asset of ['app.js?v=152','ai.js?v=63','shell.js?v=113','sync.js?v=pwa41']){
     assert.ok(html.includes(asset));assert.ok(sw.includes(asset));
   }
-  assert.ok(sw.includes('isabella-shell-v205'));
+  assert.ok(sw.includes('isabella-shell-v206'));
 });

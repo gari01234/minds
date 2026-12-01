@@ -29,7 +29,7 @@ test('the voice module is loaded before the app and cached with the shell',()=>{
     assert.ok(at(file)>at('./turn-integrity.js')&&at(file)<at('./app.js?v=152'),file);
     assert.ok(sw.includes("'"+file+"'"),file);
   }
-  assert.match(sw,/isabella-shell-v205/);
+  assert.match(sw,/isabella-shell-v206/);
 });
 
 test('one bar where the message field is: state, mute, voice settings and «Beenden»; the audio is never a player',()=>{

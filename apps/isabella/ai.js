@@ -111,9 +111,9 @@ async function ask(message,state,options={}){
     // Office (01.12.2026): what she is doing during a long round, in the app's own words (never the model's).
     const progressText=officeChat
       ?{work:'{Wer} liest in den Projektunterlagen …',deep:'{Wer} denkt gründlicher nach. Das kann ein bis zwei Minuten dauern …',
-        research:'{Wer} recherchiert …',tools:'{Wer} arbeitet …',retry:'{Wer} versucht es noch einmal …'}
+        research:'{Wer} recherchiert …',tools:'{Wer} arbeitet …',retry:'{Wer} versucht es noch einmal …',writing:'{Wer} schreibt den Entwurf …'}
       :{work:'Isabella está revisando los documentos del proyecto…',deep:'Isabella está pensando más a fondo; puede tardar uno o dos minutos…',
-        research:'Isabella está investigando…',tools:'Isabella está trabajando…',retry:'Isabella lo intenta de nuevo…'};
+        research:'Isabella está investigando…',tools:'Isabella está trabajando…',retry:'Isabella lo intenta de nuevo…',writing:'Isabella está redactando el borrador…'};
     const onProgress=phase=>{
       const text=Object.prototype.hasOwnProperty.call(progressText,phase)?progressText[phase]:'';
       if(text)options.onProgress?.({type:'status',phase,label:officeChat?officeText(text):text});

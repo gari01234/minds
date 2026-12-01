@@ -11,7 +11,7 @@ import {isSimpleAgendaMutation,calendarProposalReply} from "../_shared/calendar-
 import {verifyCalendarSemanticProposal,validatedCalendarClock} from "../_shared/calendar-semantic-boundary.mjs";
 import {interactiveTurnContract,boundedScopedTurn,dialogueTurnInput,historyRole,turnOutcomeReceipt,unregisteredReviewAttempt,scopedHistoryReady} from "../_shared/turn-capability-contract.mjs";
 import {browserTurnId,canonicalBrowserOwnerRow,sameBrowserOwnerTurn} from "../_shared/browser-turn-ledger.mjs";
-import {chatTurnModel,documentModel} from "../_shared/chat-model-routing.mjs";
+import {chatTurnModel,documentModel,deepModel} from "../_shared/chat-model-routing.mjs";
 const modelEnv=()=>({OPENAI_MODEL:Deno.env.get("OPENAI_MODEL"),OPENAI_DEEP_MODEL:Deno.env.get("OPENAI_DEEP_MODEL")});
 import {makeClarification,validStoredClarification,validContinuationToken,boundedContinuationEvidence} from "../_shared/browser-continuation.mjs";
 import {ownerAsked,directOwnerTexts,directToolHistorySafe,directCreatable,withDefaultEventDuration,authorizedDirectBatch} from "../_shared/direct-calendar-contract.mjs";
@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -851,7 +851,8 @@ async function recentConversation(req: Request, currentMessage: string, conversa
     const chronological = messages.reverse().map((m: any) => ({
       id:m.id,
       role: m.role,
-      content: m.content,
+      // Office (01.12.2026): a draft shown as a card belongs to what she said («hazlo más corto» needs the draft).
+      content: m.role==="assistant"&&m.metadata?.message_draft?[String(m.content||""),entwurfAlsText(m.metadata.message_draft)].filter(Boolean).join("\n\n"):m.content,
       created_at: m.created_at,
       metadata:m.metadata||{},
       provenance_class:m.provenance_class||null,
@@ -2437,7 +2438,7 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
   create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm",propose_list_rows:"confirm",
-  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",frist_passt_so:"confirm"
+  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -2904,6 +2905,8 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
   let assistantUserId: string | null=null;
   // The name this member gave the assistant, its nickname and how it calls them (Office; Window: Isabella).
   let assistantIdentity:any=null;
+  // Office (01.12.2026): the member's name as the Office has it, for the signature of drafts.
+  let memberDisplayName="";
   if(assistantProfile.multi_user){
     // Office identity comes only from a verified session and an active membership.
     const authenticated=(await supabaseClient(req)?.auth.getUser())?.data?.user;
@@ -2914,6 +2917,7 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
     if(membership?.error||!membership?.data?.is_active)return json({error:"office_member_required"},403);
     assistantIdentity=await profileAssistantForUser(supabaseClient(req),authenticated.id,assistantProfile);
     assistantOwner=profileFirstName(assistantIdentity?.callme)||profileFirstName(membership.data.display_name);
+    memberDisplayName=String(membership.data.display_name||"").trim();
     if(!assistantOwner)return json({error:"office_member_display_name_required"},403);
   }
 
@@ -3736,7 +3740,7 @@ pregunta cuál.`;
   const safeModelInstructions=modelInstructions;
   // Office: the rules for what she may write go with the tools, only in turns that have them (office-tools.mjs).
   const officeToolRules=assistantProfile.id==="office"&&tools.some((t:any)=>OFFICE_TOOL_NAMES.has(String(t?.name||"")))
-    ?"\n\n"+OFFICE_TOOL_RULES:"";
+    ?"\n\n"+OFFICE_TOOL_RULES+(entwurfFirmaRegel(memberDisplayName)?"\n"+entwurfFirmaRegel(memberDisplayName):""):"";
   const providerInstructions=profileInstructions(safeModelInstructions,assistantProfile.id,assistantOwner,assistantIdentity)+officeToolRules;
   const turnText=effectiveMessage;
   const continuationEvidence=verifiedContinuation?boundedContinuationEvidence({
@@ -3785,8 +3789,11 @@ pregunta cuál.`;
   // Office (01.12.2026): one provider failure per turn runs the same round once more (providerRetry).
   let providerRetried=false;
   const providerRetries:string[]=[];
-  const progressPhase=(names:string[])=>names.some(n=>n==="delegate_specialist"||n==="orchestrate_specialists"||n==="consult_sofia")?"research"
+  const progressPhase=(names:string[])=>names.includes("entwurf_zeigen")?"writing"
+    :names.some(n=>n==="delegate_specialist"||n==="orchestrate_specialists"||n==="consult_sofia")?"research"
     :names.some(n=>WORK_READ_TOOLS.has(n))?"work":"tools";
+  // Office (01.12.2026): the draft card of this turn (entwurf_zeigen), in the reply and in the stored row.
+  let messageDraft:any=null;
 
   for(let round=0;round<=budget.rounds;round++){
     const roundStartedAt=usedTools.length;
@@ -3874,6 +3881,17 @@ pregunta cuál.`;
       // model reads the same turn from the start. A provider conversation (Work thread, voice) already
       // holds the call, so it is answered below like any tool and the next round runs on the deeper model.
       if(!(!fastAgenda&&!boundedGlobalChat&&conversationInfo.id)){round--;continue;}
+    }
+    // Office (01.12.2026, Gari): a text the member sends herself is written by the deeper model, with medium effort.
+    // When the quick model reaches for the draft card, the same round runs again on the deeper model; nothing of the
+    // quick round is kept. A turn already on the deeper model (Work thread, think_deeper) writes the draft directly.
+    if(assistantProfile.id==="office"&&!deeperModel&&model!==deepModel(modelEnv())&&calls.some((x:any)=>x.name==="entwurf_zeigen")&&
+       !(!fastAgenda&&!boundedGlobalChat&&conversationInfo.id)){
+      deeperModel={model:deepModel(modelEnv()),tier:"deep",reason:"writing"};
+      model=deeperModel.model;reasoningEffort="medium";
+      progress?.("writing");
+      (footprint as any).model_route={model:deeperModel.model,tier:"deep",reason:"writing"};
+      round--;continue;
     }
     if(calls.some((x:any)=>x.name==="request_clarification")){
       // Never execute mutations partially alongside a clarification.
@@ -4153,6 +4171,13 @@ pregunta cuál.`;
         outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(result)});
       }else if(call.name==="think_deeper"){
         outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify({status:"ok",note:"Sigues con tu razonamiento más capaz. Continúa con la petición."})});
+      }else if(call.name==="entwurf_zeigen"){
+        const entwurf:any=entwurfAusArgs(args);
+        if(entwurf.status==="ok")messageDraft=entwurf.entwurf;
+        outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(entwurf.status==="ok"
+          ?{status:"shown",varianten:entwurf.entwurf.varianten.length,
+            note:"Die App zeigt die Karte. Schreib jetzt nur ein, zwei Sätze in der Sprache der Person (warum so, eventuell ein Tipp); wiederhole den Entwurf nicht."}
+          :entwurf)});
       }else if(call.name==="offer_quick_replies"){
         quickReplies=(Array.isArray(args?.options)?args.options:[]).slice(0,4).map((x:any)=>({
           label:String(x?.label||"").trim().slice(0,80),
@@ -4401,9 +4426,10 @@ pregunta cuál.`;
   const browserReceiptSaved=recoverableInformationalTurn(surface,background,usedTools,toolProposals,capabilityRuns,artifactResults)
     ?await saveBrowserChatStreamReceipt(req,clientMessageId,reply,true,null):false;
   // Step 3a: an answered turn is in the conversation even if the app closed before it arrived.
+  const draftRow=(row:any)=>row&&messageDraft?{...row,metadata:{...row.metadata,message_draft:messageDraft}}:row;
   const serverPersisted=!voiceDelegation&&browserReceiptSaved&&browserTurn
-    ?await persistServerAssistantTurn(req,canonicalAssistantRow({userId:browserTurn.userId,conversationId:browserTurn.conversationId,
-      requestId:clientMessageId,content:reply,scope:exposureScope,sources:webSources,model})):false;
+    ?await persistServerAssistantTurn(req,draftRow(canonicalAssistantRow({userId:browserTurn.userId,conversationId:browserTurn.conversationId,
+      requestId:clientMessageId,content:reply,scope:exposureScope,sources:webSources,model}))):false;
   // Office never treats a model result or a proposal as delivered until the
   // canonical owner-scoped conversation contains its server-authored reply.
   if(assistantProfile.multi_user&&browserTurn&&!voiceDelegation&&!serverPersisted){
@@ -4416,7 +4442,7 @@ pregunta cuál.`;
     // Her own words travel with the card (Office rebuilds the chat from this row).
     if(!card||!await persistServerAssistantTurn(req,{...card,
       metadata:{...card.metadata,review_proposals:toolProposals,...(isabellaReply?{assistant_prose:isabellaReply}:{}),
-        ...(directAuthorization?{direct_create:true}:{})}}))
+        ...(directAuthorization?{direct_create:true}:{}),...(messageDraft?{message_draft:messageDraft}:{})}}))
       return json({error:"office_assistant_delivery_unverified",
         message:"Die Antwort konnte nicht als überprüfter Chat-Eintrag gespeichert werden."},503);
   }
@@ -4434,7 +4460,8 @@ pregunta cuál.`;
     direct_prose:directProse,
     isabella_reply:isabellaReply,
     conversation_id:conversationInfo.id||null,
-    exposure_scope:exposureScope
+    exposure_scope:exposureScope,
+    message_draft:messageDraft
   };
   if(surface!=="presence"){
     responsePayload.memory_candidates=toolMemories;
