@@ -1,6 +1,8 @@
 (()=>{
   'use strict';
-  async function read(response,onDelta){
+  // Office (01.12.2026): `progress` names what she is doing during a long round; comment lines (': ping') only keep
+  // the connection open and carry no data.
+  async function read(response,onDelta,onProgress){
     if(!response.headers.get('content-type')?.includes('text/event-stream'))return response.json();
     const reader=response.body.getReader(),decoder=new TextDecoder();
     let buffer='',final,full='';
@@ -11,6 +13,7 @@
       if(!data)return;
       const value=JSON.parse(data);
       if(kind==='delta'&&typeof value.text==='string'){full+=value.text;onDelta?.(value.text,full)}
+      if(kind==='progress'&&typeof value?.phase==='string'){try{onProgress?.(value.phase)}catch{}}
       if(kind==='final'||kind==='error')final=value;
     };
     try{
@@ -25,8 +28,8 @@
     if(!final)throw new Error('missing_final');
     return final;
   }
-  async function ask({send,recover,onDelta,onReset}){
-    try{return await read(await send(),onDelta)}
+  async function ask({send,recover,onDelta,onReset,onProgress}){
+    try{return await read(await send(),onDelta,onProgress)}
     catch{
       onReset?.();
       const saved=await recover();

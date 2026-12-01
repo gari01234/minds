@@ -75,7 +75,8 @@ test("server rejects both legacy text-only transports; final_round uses governed
  const gate=server.indexOf('turnContract.lane==="tool_capable"');
  const routing=server.indexOf('const route=ownMode?await ownRoute(req,effectiveMessage):await routeRequest(',gate);
  assert.ok(gate>0&&routing>gate);
- assert.match(server,/execute:\(emit:\(text:string\)=>void\)=>executeTurn\(req,body,emit\)/);
+ // Office (01.12.2026): the same governed turn, now also with the progress channel of the stream.
+ assert.match(server,/execute:\(emit:\(text:string\)=>void,progress:\(phase:string\)=>void\)=>executeTurn\(req,body,emit,progress\)/);
  assert.match(server.slice(gate,routing),/body\?\.durable===true\|\|body\?\.stream===true/);
  assert.match(server.slice(gate,routing),/turn_requires_capability_runtime/);
  assert.match(server,/if\(!background&&!boundedGlobalChat\)/);
