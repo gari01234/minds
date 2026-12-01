@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -469,6 +469,8 @@ function proposalFromTool(name: string, a: any) {
   // Anfragen (29.11.2026): ask a colleague through her assistant, or answer one; both are cards the member confirms.
   if (name === "send_anfrage") return anfrageProposal(a);
   if (name === "answer_anfrage") return anfrageAntwortProposal(a);
+  // Fristen prüfen (01.12.2026): «Passt so» for a hint of the morning check, a card the member confirms.
+  if (name === "frist_passt_so") return fristPasstProposal(a);
   // Projektwissen (29.11.2026): what the team should know, from the conversation; a card the member confirms.
   if (name === "share_to_wissen") return wissenProposal(a);
   const base = {
@@ -2435,7 +2437,7 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
   create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm",propose_list_rows:"confirm",
-  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow"
+  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",frist_passt_so:"confirm"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -3110,6 +3112,9 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void){
   // Office: requests from colleagues to the member, and answers to the member's own (29.11.2026, «Anfragen»).
   const officeAnfragenPending=assistantProfile.multi_user&&!background&&assistantUserId
     ?anfragenFuerKontext(supabaseClient(req),assistantUserId).catch(()=>null):Promise.resolve(null);
+  // Office: Fristen of the Terminplan the Projektwissen contradicts, from the morning check (01.12.2026, «Fristen prüfen»).
+  const officeFristenPending=assistantProfile.multi_user&&!background&&assistantUserId
+    ?fristenHinweiseFuerKontext(supabaseClient(req),assistantUserId).catch(()=>null):Promise.resolve(null);
   const [recentDb, recalled, activity, semantic, proposalFeedback, entityMemory, skills, modelClaims, modelPolicy, standingIntents, expectations, commitments, routedWork, routedSofia, memoryCheckpoint] = await Promise.all([
     ownMainChat||exposureScope.key===tentativeScope?early.history:recentConversation(req,effectiveMessage,currentWorkThread?.conversation_id||null,exposureScope.key,!currentWorkThread),
     fastAgenda?Promise.resolve([]):longTermRecall(req,effectiveMessage,budget.lexical,exposureScope.key,explicitCrossScope,run?.id||null),
@@ -3347,6 +3352,7 @@ El contexto variable relevante se adjunta al turno actual bajo CONTEXTO PRIVADO.
   const radar=await radarPending;
   const officeChanges=await officeChangesPending;
   const officeAnfragen=await officeAnfragenPending;
+  const officeFristen=await officeFristenPending;
   const dynamicContext=JSON.stringify({
     relationship_policy_version:ISABELLA_RELATIONSHIP_POLICY_VERSION,
     memoria_de_isabella:consolidated,
@@ -3392,6 +3398,7 @@ El contexto variable relevante se adjunta al turno actual bajo CONTEXTO PRIVADO.
     routed_work_context:routedWork,
     ...(officeChanges.length?{cambios_en_proyectos:officeChanges}:{}),
     ...(officeAnfragen?{anfragen:officeAnfragen}:{}),
+    ...(officeFristen?{fristen_pruefen:officeFristen}:{}),
     routed_sofia_context:routedSofia,
     memory_checkpoint:memoryCheckpoint,
     recalled_memory:recalled||[],
@@ -3899,6 +3906,12 @@ pregunta cuál.`;
       if(rawProposal?.kind==="anfrage"||rawProposal?.kind==="anfrage_antwort"){
         // The colleague and project (or the request answered) as the member can see them; unclear goes back as options.
         const bound=await (rawProposal.kind==="anfrage"?bindAnfrageProposal:bindAnfrageAntwort)(supabaseClient(req),rawProposal,{me:assistantUserId});
+        if(bound.status!=="ok"){outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(bound)});continue;}
+        rawProposal=bound.proposal;
+      }
+      if(rawProposal?.kind==="frist_passt"){
+        // Only an open hint in one of the member's projects, as the member can see it; unclear goes back as options.
+        const bound=await bindFristPasst(supabaseClient(req),rawProposal,{me:assistantUserId});
         if(bound.status!=="ok"){outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(bound)});continue;}
         rawProposal=bound.proposal;
       }

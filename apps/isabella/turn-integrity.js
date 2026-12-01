@@ -106,6 +106,8 @@
     if(p.kind==='anfrage')return 'Vorschlag: Anfrage «'+String(p.titel||'').trim().slice(0,120)+'» an '+String(p.an||'eine Kollegin').slice(0,60)+' · Bestätigung ausstehend.';
     if(p.kind==='anfrage_antwort')return 'Vorschlag: Antwort auf «'+String(p.titel||'').trim().slice(0,120)+'» · Bestätigung ausstehend.';
     // 29.11.2026: a contribution to the Projektwissen of a project.
+    // 01.12.2026: «Passt so» for a hint of the morning check (Fristen prüfen).
+    if(p.kind==='frist_passt')return 'Vorschlag: Frist «'+String(p.frist||'').trim().slice(0,120)+'»'+(p.datum?' ('+String(p.datum).slice(0,10)+')':'')+' passt so · Bestätigung ausstehend.';
     if(p.kind==='wissen_beitrag')return 'Vorschlag: «'+String(p.titel||'Beitrag').trim().slice(0,120)+'» ins Projektwissen'+(p.project?' von '+String(p.project).slice(0,80):'')+' · Bestätigung ausstehend.';
     if(p.kind==='list_rows'){const k=Array.isArray(p.vorschlaege)?p.vorschlaege.length:0;
       return 'Vorschlag: '+k+(k===1?' Eintrag':' Einträge')+' für die '+String(p.liste||'Liste').slice(0,40)+(p.project?' von '+String(p.project).slice(0,80):'')+' · Bestätigung ausstehend.';}
