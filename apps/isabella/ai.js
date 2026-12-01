@@ -75,8 +75,8 @@ function compact(state){
 async function ask(message,state,options={}){
   if(!sb)throw new Error('Supabase no está disponible.');
   const {data:{session}}=await sb.auth.getSession();
-  if(!session)throw new Error(officeChat?'Bitte melde dich im Office an.':'Conecta la memoria de Isabella para activar la IA.');
   const officeChat=window.APP_PROFILE==='office';
+  if(!session)throw new Error(officeChat?'Bitte melde dich im Office an.':'Conecta la memoria de Isabella para activar la IA.');
   const dialogueOwner=officeChat?(String(window.TBA_OFFICE_MEMBER?.display_name||'').trim().split(/\s+/)[0]||'Die Person'):'Gari';
   // Office: the name the member gave the assistant (28.11.2026), «KI-Assistent» until they do.
   const officeName=()=>{try{return (typeof window.MINDS_ASSISTANT_NAME==='function'&&window.MINDS_ASSISTANT_NAME())||'KI-Assistent'}catch{return 'KI-Assistent'}};
@@ -108,7 +108,17 @@ async function ask(message,state,options={}){
     const send=()=>fetch(cfg.url+'/functions/v1/isabella-chat',{method:'POST',
       headers:{apikey:cfg.publishableKey,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json',Accept:'text/event-stream'},
       body:JSON.stringify({...body,stream_mode:'final_round'})});
-    let data=await window.ISABELLA_FINAL_ROUND.ask({send,recover,onDelta:options.onTextDelta,onReset:options.onTextReset});
+    // Office (01.12.2026): what she is doing during a long round, in the app's own words (never the model's).
+    const progressText=officeChat
+      ?{work:'{Wer} liest in den Projektunterlagen …',deep:'{Wer} denkt gründlicher nach. Das kann ein bis zwei Minuten dauern …',
+        research:'{Wer} recherchiert …',tools:'{Wer} arbeitet …',retry:'{Wer} versucht es noch einmal …'}
+      :{work:'Isabella está revisando los documentos del proyecto…',deep:'Isabella está pensando más a fondo; puede tardar uno o dos minutos…',
+        research:'Isabella está investigando…',tools:'Isabella está trabajando…',retry:'Isabella lo intenta de nuevo…'};
+    const onProgress=phase=>{
+      const text=Object.prototype.hasOwnProperty.call(progressText,phase)?progressText[phase]:'';
+      if(text)options.onProgress?.({type:'status',phase,label:officeChat?officeText(text):text});
+    };
+    let data=await window.ISABELLA_FINAL_ROUND.ask({send,recover,onDelta:options.onTextDelta,onReset:options.onTextReset,onProgress});
     if(data?.pending)data=await recover();
     if(!data)throw new Error('No pude recuperar el resultado de este turno.');
     if(data.error&&data.execution_started!==false)throw new Error(data.message||data.error);

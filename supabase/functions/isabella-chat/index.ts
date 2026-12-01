@@ -2789,6 +2789,8 @@ async function consultSofia(req:Request,args:any,userMessage:string){
 /* Browser-only read receipt for a completed streamed text answer (24h TTL).
  * Authentication comes exclusively from the signed request, never body.user_id.
  */
+// Office (01.12.2026): provider answers that are worth one more try of the same round (see providerRetried).
+const PROVIDER_RETRY_STATUS=new Set([500,502,503,504]);
 const RECOVERABLE_READ_TOOLS=new Set(["read_self_review","load_skill","search_work","browse_work_sources","find_work_occurrences","read_work_file","search_work_threads","search_memory","search_routines","search_calendar","read_task_origin","search_commitments","search_generated_artifacts","read_commitment_workspace","read_mission_run","consult_sofia","web_search","delegate_specialist","orchestrate_specialists","check_watch_capability"]);
 function recoverableInformationalTurn(surface:string,background:boolean,tools:string[],proposals:any[],capabilityRuns:any[],artifacts:any[]){
  return surface==="chat_browser"&&!background&&proposals.length===0&&capabilityRuns.length===0&&artifacts.length===0&&tools.every(t=>RECOVERABLE_READ_TOOLS.has(t));
@@ -2867,7 +2869,7 @@ Deno.serve(async (req: Request) => {
     if(receipt?.fingerprint!==fingerprint)return json({error:"request_id_conflict"},409);
     return receipt.terminal?json(receipt.terminal.body,receipt.terminal.status):json({pending:true},202);
   }
-  return finalRoundResponse({headers:cors,execute:(emit:(text:string)=>void)=>executeTurn(req,body,emit),
+  return finalRoundResponse({headers:cors,execute:(emit:(text:string)=>void,progress:(phase:string)=>void)=>executeTurn(req,body,emit,progress),
     keepAlive:(job:Promise<void>)=>{(globalThis as any).EdgeRuntime?.waitUntil(job)},
     save:async(terminal:any)=>{
       const result=await service.from(table).update({final_delivery:{fingerprint,terminal}})
@@ -2876,7 +2878,7 @@ Deno.serve(async (req: Request) => {
     }});
 });
 
-async function executeTurn(req:Request,body:any,emit?: (text:string)=>void){
+async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progress?: (phase:string)=>void){
   const turnStartedAt=performance.now();
   let phaseRouteMs=0,phaseContextMs=0;
   const phaseRoundsMs:number[]=[];
@@ -3780,6 +3782,11 @@ pregunta cuál.`;
   // think_deeper: she asked for her most capable reasoning; the same round runs again there.
   let deeperModel:any=null;
   const WORK_READ_TOOLS=new Set(["search_work","read_work_file","browse_work_sources","find_work_occurrences","search_work_threads","analyze_project_source"]);
+  // Office (01.12.2026): one provider failure per turn runs the same round once more (providerRetry).
+  let providerRetried=false;
+  const providerRetries:string[]=[];
+  const progressPhase=(names:string[])=>names.some(n=>n==="delegate_specialist"||n==="orchestrate_specialists"||n==="consult_sofia")?"research"
+    :names.some(n=>WORK_READ_TOOLS.has(n))?"work":"tools";
 
   for(let round=0;round<=budget.rounds;round++){
     const roundStartedAt=usedTools.length;
@@ -3794,7 +3801,7 @@ pregunta cuál.`;
     const finalWorkSynthesis=!background&&(ownMode?usedTools.some(t=>WORK_READ_TOOLS.has(t)):route.work)&&round===budget.rounds&&usedTools.length>0;
     if(finalWorkSynthesis)budget={...budget,maxOutput:Math.max(budget.maxOutput,8000)};
     const modelRoundStartedAt=performance.now();
-    const response=await fetch("https://api.openai.com/v1/responses",{
+    const modelRequest={
       method:"POST",
       headers:{"Authorization":`Bearer ${apiKey}`,"Content-Type":"application/json"},
       body:JSON.stringify({
@@ -3808,8 +3815,26 @@ pregunta cuál.`;
         ...(tools.length?{tools,...(scheduleAssessment&&round===0?{tool_choice:{type:"function",name:"search_calendar"}}:fastAgenda&&round===0?{tool_choice:"required"}:round===budget.rounds?{tool_choice:"none"}:{})}:{}),
         input
       })
-    });
-    payload=emit?await readModelRound(response,emitText,round===budget.rounds):await response.json();
+    };
+    let response=await fetch("https://api.openai.com/v1/responses",modelRequest);
+    // Office (01.12.2026): the provider broke a round off (an error event in the stream, a broken stream, or a 5xx
+    // before it started). Once per turn the same round runs again, only if none of its text reached the person yet.
+    // Tools run only after a complete round, so nothing is executed twice.
+    if(!providerRetried&&PROVIDER_RETRY_STATUS.has(response.status)){
+      providerRetried=true;providerRetries.push("http_"+response.status);progress?.("retry");
+      await new Promise(resolve=>setTimeout(resolve,1200));
+      response=await fetch("https://api.openai.com/v1/responses",modelRequest);
+    }
+    try{
+      payload=emit?await readModelRound(response,emitText,round===budget.rounds):await response.json();
+    }catch(streamError:any){
+      if(!emit||providerRetried||streamError?.emitted!==false)throw streamError;
+      providerRetried=true;
+      providerRetries.push(String(streamError?.message||"model_stream")+(streamError?.stream_code?":"+streamError.stream_code:""));
+      progress?.("retry");
+      response=await fetch("https://api.openai.com/v1/responses",modelRequest);
+      payload=await readModelRound(response,emitText,round===budget.rounds);
+    }
     phaseRoundsMs.push(Math.max(0,Math.round(performance.now()-modelRoundStartedAt)));
     await recordUsage(req,background?"isabella_background":"isabella_chat",model,payload?.usage,{round,route,initial_semantic:initialSemantic,fast_path:fastAgenda,semantic_repair:repairingSemantics,context_tier:contextTier,prompt_components:footprint,conversation_rotated:!!conversationInfo.rotated,agent_run_id:run?.id||null});
     if(response.ok&&payload?.status!=="completed"){
@@ -3839,6 +3864,7 @@ pregunta cuál.`;
     if(ownMode&&!deeperModel&&calls.some((x:any)=>x.name==="think_deeper")){
       deeperModel=chatTurnModel({complexity:"deep",depth:"deep",workThread:!!currentWorkThread,background:false,env:modelEnv()});
       model=deeperModel.model;reasoningEffort="high";
+      progress?.("deep");
       budget={...budget,depth:"deep",compact:180000,reasoning:"high",maxOutput:Math.max(budget.maxOutput,8000)};
       tools.splice(0,tools.length,...tools.filter((t:any)=>t?.name!=="think_deeper"));
       usedTools.push("think_deeper");
@@ -3874,6 +3900,8 @@ pregunta cuál.`;
         exposure_scope:exposureScope,question:null,quick_replies:[]});
     }
 
+    // Office (01.12.2026): the app names what she is doing while a round works (Projektunterlagen, Recherche …).
+    progress?.(progressPhase(calls.map((x:any)=>String(x.name||""))));
     const outputs:any[]=[];
     for(const call of calls){
       const args=safeArgs(call);
@@ -4393,7 +4421,7 @@ pregunta cuál.`;
         message:"Die Antwort konnte nicht als überprüfter Chat-Eintrag gespeichert werden."},503);
   }
   const phase_ms=phaseSnapshot();
-  await finishAgentRun(req,run,"success",{phase_ms,core_version:(coreSurface||leanSurface||workCoreEligible)?ISABELLA_CORE_VERSION:null,browser_delivery_receipt_saved:browserReceiptSaved,server_persisted:serverPersisted,rounds:roundsUsed,tools:[...new Set(usedTools)],initial_semantic:initialSemantic,fast_path:fastAgenda,conversation_rotated:!!conversationInfo.rotated,conversation_message_count:conversationInfo.messageCount||null,memory_checkpoint:memoryCheckpoint?.status,checkpoint_error:memoryCheckpoint?.detail||null,context_policy:"scoped_exposure_v1",memory_provenance_policy:"current_user_evidence_v1",exposure_scope:exposureScope,standing_intents:(standingIntents||[]).length,project:route.project||null,work_thread_id:currentWorkThread?.id||null,sofia_consulted:routedSofia?.status==="ok"||usedTools.includes("consult_sofia"),work_consulted:routedWork?.status==="ok"||usedTools.includes("search_work")||usedTools.includes("search_work_threads")||usedTools.includes("find_work_occurrences")||usedTools.includes("browse_work_sources"),execution_contract:turnContract.lane,provider_history_policy:boundedGlobalChat?"bounded_scoped":"non_browser_or_work_thread",scoped_recent_count:recent.length,scoped_window_ready:scopedWindowReady,continuation_verified:!!verifiedContinuation,semantic_temporal_verified:verifiedTemporalClaims,semantic_temporal_rejected:temporalGroundingIssues.length,semantic_repair_rounds:semanticRepairRounds,context_tier:contextTier,prompt_components:footprint,source_admission:sourceAdmissions,work_occurrence_coverage:summarizeWorkOccurrenceCoverage(occurrenceCoverageEvents),semantic_temporal_reasons:[...new Set(temporalGroundingIssues)].slice(0,6),turn_outcome:outcomeReceipt.outcome,commitment_workspace_used:usedTools.some(x=>["open_commitment_workspace","read_commitment_workspace","write_commitment_workspace"].includes(x)),durable_mission_used:usedTools.some(x=>["start_mission_run","read_mission_run","control_mission_run"].includes(x)),capability_runs:capabilityRuns,skill_runtime:SKILL_RUNTIME_VERSION,skills:normalizeSkillTrace(loadedSkillTrace),specialists:specialistDelegations.map((x:any)=>({specialist:x.specialist,status:x.status,run_id:x.run_id||null,orchestration_id:x.orchestration_id||null})),specialist_orchestrations:specialistOrchestrations});
+  await finishAgentRun(req,run,"success",{phase_ms,core_version:(coreSurface||leanSurface||workCoreEligible)?ISABELLA_CORE_VERSION:null,browser_delivery_receipt_saved:browserReceiptSaved,server_persisted:serverPersisted,rounds:roundsUsed,provider_retries:providerRetries,tools:[...new Set(usedTools)],initial_semantic:initialSemantic,fast_path:fastAgenda,conversation_rotated:!!conversationInfo.rotated,conversation_message_count:conversationInfo.messageCount||null,memory_checkpoint:memoryCheckpoint?.status,checkpoint_error:memoryCheckpoint?.detail||null,context_policy:"scoped_exposure_v1",memory_provenance_policy:"current_user_evidence_v1",exposure_scope:exposureScope,standing_intents:(standingIntents||[]).length,project:route.project||null,work_thread_id:currentWorkThread?.id||null,sofia_consulted:routedSofia?.status==="ok"||usedTools.includes("consult_sofia"),work_consulted:routedWork?.status==="ok"||usedTools.includes("search_work")||usedTools.includes("search_work_threads")||usedTools.includes("find_work_occurrences")||usedTools.includes("browse_work_sources"),execution_contract:turnContract.lane,provider_history_policy:boundedGlobalChat?"bounded_scoped":"non_browser_or_work_thread",scoped_recent_count:recent.length,scoped_window_ready:scopedWindowReady,continuation_verified:!!verifiedContinuation,semantic_temporal_verified:verifiedTemporalClaims,semantic_temporal_rejected:temporalGroundingIssues.length,semantic_repair_rounds:semanticRepairRounds,context_tier:contextTier,prompt_components:footprint,source_admission:sourceAdmissions,work_occurrence_coverage:summarizeWorkOccurrenceCoverage(occurrenceCoverageEvents),semantic_temporal_reasons:[...new Set(temporalGroundingIssues)].slice(0,6),turn_outcome:outcomeReceipt.outcome,commitment_workspace_used:usedTools.some(x=>["open_commitment_workspace","read_commitment_workspace","write_commitment_workspace"].includes(x)),durable_mission_used:usedTools.some(x=>["start_mission_run","read_mission_run","control_mission_run"].includes(x)),capability_runs:capabilityRuns,skill_runtime:SKILL_RUNTIME_VERSION,skills:normalizeSkillTrace(loadedSkillTrace),specialists:specialistDelegations.map((x:any)=>({specialist:x.specialist,status:x.status,run_id:x.run_id||null,orchestration_id:x.orchestration_id||null})),specialist_orchestrations:specialistOrchestrations});
   const responsePayload:any={
     reply,
     outcome:outcomeReceipt,
@@ -4428,6 +4456,6 @@ pregunta cuál.`;
   }
   return json(responsePayload);
 
-  }catch(e){const detail=e instanceof Error?e.message:String(e);await finishAgentRun(req,activeRun,"error",{phase_ms:phaseSnapshot(),},detail);return json({error:"chat_failed",message:detail},500)}
+  }catch(e){const detail=e instanceof Error?e.message+((e as any).stream_code?":"+(e as any).stream_code:""):String(e);await finishAgentRun(req,activeRun,"error",{phase_ms:phaseSnapshot(),},detail);return json({error:"chat_failed",message:detail},500)}
   finally{await closeConversation(supabaseClient(req),activeConversation)}
 }
