@@ -37,7 +37,8 @@ test('secrets: OPENAI_MODEL still sets the everyday model, OPENAI_DEEP_MODEL swi
 
 test('Isabella chat decides once per turn and reads documents with the document model',()=>{
   const chat=read('supabase/functions/isabella-chat/index.ts');
-  assert.match(chat,/import \{chatTurnModel,documentModel\} from "\.\.\/_shared\/chat-model-routing\.mjs";/);
+  // Office (01.12.2026): deepModel too, for drafts the member sends herself (entwurf_zeigen).
+  assert.match(chat,/import \{chatTurnModel,documentModel,deepModel\} from "\.\.\/_shared\/chat-model-routing\.mjs";/);
   assert.match(chat,/const turnModel=chatTurnModel\(\{complexity:route\.complexity,depth:budget\.depth,workThread:!!currentWorkThread,background,env:modelEnv\(\)\}\);/);
   // The decision comes after the last budget change, before the turn starts.
   assert.ok(chat.indexOf('const turnModel=')>chat.indexOf('maxOutput:Math.max(budget.maxOutput,responseContinuation?6200:4400)'));
