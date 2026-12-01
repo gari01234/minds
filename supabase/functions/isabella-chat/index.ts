@@ -2940,6 +2940,11 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void){
     return json({fallback:true,reason:"turn_requires_capability_runtime",
       execution_contract:"tool_capable_v01"},409);
   let boundedGlobalChat=turnContract.provider_history==="bounded_scoped";
+  // Office (01.12.2026): a work thread uses the same bounded history as the main chat. The scoped provider conversation
+  // needs a lease on the conversation row (minds_lock_conversation), and the Office lets its members update only the
+  // title of a conversation: every thread turn failed with «conversation_lock: permission denied for table conversations».
+  // The thread's recent messages come from the database (recentConversation with the thread's scope), as in the main chat.
+  if(assistantProfile.multi_user&&turnContract.provider_history==="scoped_work_thread")boundedGlobalChat=true;
   // All browser turns, including elliptical follow-ups such as "corrígelo",
   // use the governed tool-capable interpreter. No lexical special-case may
   // infer a referent or a date without the model and source-backed tools.
