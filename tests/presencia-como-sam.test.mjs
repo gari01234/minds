@@ -79,7 +79,7 @@ test('the radar names proposed decisions that have waited more than two days',()
 
 test('she prepares instead of offering; only offered motives count as said; a meeting carries its project',()=>{
   assert.equal(PRESENCE_SCHEMA.required.at(-1),'motivos_usados');
-  for(const line of[/Ocasiones, no alarmas/,/Prepara en vez de ofrecer: en lugar de «¿quieres que…\?»/,/«Besprechung nachbereiten»/,/Si momento es buenos_dias/,/no lo repitas/])
+  for(const line of[/Ocasiones, no alarmas/,/Prepara en vez de ofrecer: en lugar de «¿quieres que…\?»/,/«Besprechung nachbereiten»/,/Si momento es buenos_dias/,/no lo repitas/,/encajan con el tema de la reunión según su título/,/Si el título no dice de qué trataba, no adivines el tema/])
     assert.match(PRESENCE_INSTRUCTIONS,line);
   const material={hilos:[],motivos:{plazos:[{id:'p1'}],decisiones:[{id:'d1'}]}};
   assert.deepEqual(presenceMessage({decision:'ahora',message:'Hola.',basis:'work',thread_id:'',reason:'r',motivos_usados:['p1','x9']},material).motives,['p1']);
