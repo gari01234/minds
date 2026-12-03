@@ -17,6 +17,18 @@ test('the tool: one to three drafts, a subject for e-mails and letters, an addre
   assert.match(OFFICE_TOOL_RULES,/OFFICE · ENTWÜRFE: .*entwurf_zeigen.*Un solo borrador si el camino es claro; dos o tres solo si llevan a resultados distintos/);
   assert.match(OFFICE_TOOL_RULES,/Correo: siempre con Betreff; si contestas, «AW: » y el asunto original\./);
   assert.match(OFFICE_TOOL_RULES,/Nunca repitas el borrador en tu texto\./);
+});
+
+// Gari, 03.12.2026: the first draft used «Sie» although his own e-mail in the thread already said «Hallo <Vorname> … dir»
+// (the other side's «Es grüßt Sie» was read as the register); his correction got «habría sido mejor …» instead of a new
+// draft; and the draft that accepted a meeting ended without asking whether to put it in the calendar.
+test('register from the person, a correction is a new draft, an agreed date ends with one question',()=>{
+  assert.match(OFFICE_TOOL_RULES,/El trato \(du o Sie\) es el que la propia persona ya usa con el destinatario en el hilo o la imagen/);
+  assert.match(OFFICE_TOOL_RULES,/una fórmula de cortesía del otro \(«Es grüßt Sie»\) no lo cambia; sin indicios, «Sie»/);
+  assert.match(OFFICE_TOOL_RULES,/Si la persona corrige o comenta un borrador que acabas de mostrar .*vuelve a usar entwurf_zeigen en ese mismo turno con la versión corregida/);
+  assert.match(OFFICE_TOOL_RULES,/Si el mensaje acepta o fija una cita, un plazo o un encargo de la persona, termina con una sola pregunta concreta para dejarlo anotado/);
+  assert.doesNotMatch(OFFICE_TOOL_RULES,/escribe solo una o dos frases/,'«solo» kept her from asking the next step');
+  assert.doesNotMatch(OFFICE_TOOL_RULES,/«Sie», salvo que el hilo ya use «du»/);
 
   const ok=entwurfAusArgs({art:'email',an:'kontakt@beispiel.de',varianten:[
     {titel:'  Nachmittag   vorschlagen ',betreff:'AW: Musterstrahler',text:'Guten Tag Herr Beispiel,\r\n\r\nkönnten Sie am Nachmittag kommen?'},
