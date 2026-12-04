@@ -961,6 +961,9 @@ export function entwurfAusArgs(a) {
   return { status: "ok", entwurf: { version: 1, art, an: adresse, varianten } };
 }
 
+// What the engine tells her after the card is shown (also used by the Samantha bench, so both say the same).
+export const ENTWURF_GEZEIGT = "Die App zeigt die Karte. Schreib jetzt nur ein, zwei Sätze in der Sprache der Person (warum so, eventuell ein Tipp); wiederhole den Entwurf nicht.";
+
 // The draft as text for the history of the next turns («hazlo más corto» needs the draft itself).
 export function entwurfAlsText(entwurf) {
   const varianten = Array.isArray(entwurf?.varianten) ? entwurf.varianten.slice(0, 3) : [];

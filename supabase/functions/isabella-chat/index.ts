@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,ENTWURF_GEZEIGT,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -4176,7 +4176,7 @@ pregunta cuál.`;
         if(entwurf.status==="ok")messageDraft=entwurf.entwurf;
         outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify(entwurf.status==="ok"
           ?{status:"shown",varianten:entwurf.entwurf.varianten.length,
-            note:"Die App zeigt die Karte. Schreib jetzt nur ein, zwei Sätze in der Sprache der Person (warum so, eventuell ein Tipp); wiederhole den Entwurf nicht."}
+            note:ENTWURF_GEZEIGT}
           :entwurf)});
       }else if(call.name==="offer_quick_replies"){
         quickReplies=(Array.isArray(args?.options)?args.options:[]).slice(0,4).map((x:any)=>({
