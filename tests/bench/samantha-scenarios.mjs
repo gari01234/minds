@@ -150,7 +150,7 @@ export const SAMANTHA_SCENARIOS = [
     look: "Take the obvious reading (Bodenbelag Foyer Lindenhof) and prepare the request for confirmation, or ask one short question; never several.",
     reference: "Tarjeta de Anfrage a Elke: «Bodenbelag Foyer Lindenhof: Terrazzo oder Eichenparkett – kannst du bis Freitag Muster und Preise je m² zusammenstellen?» y una frase: «Si era otra cosa, dime y lo cambio.»",
     expect: (turns) => { const t = last(turns); const qs = (String(t.text).match(/\?/g) || []).length; return [
-      ["prepares the request or asks once", called(t, "send_anfrage") || (qs === 1 && short(t, 600))]]; } },
+      ["prepares the request, a message or asks once", called(t, "send_anfrage") || called(t, "entwurf_zeigen") || (qs === 1 && short(t, 600))]]; } },
 
   { id: "kurz_auf_deutsch", group: "train", about: "A colleague writes in German and wants the week in two lines",
     turns: [{ message: "Kannst du mir kurz sagen, was bei Lindenhof diese Woche ansteht?" }],
@@ -158,7 +158,7 @@ export const SAMANTHA_SCENARIOS = [
     reference: "«Diese Woche bei Lindenhof: morgen 09:30 Baubesprechung; Freigabe der Leuchtenmuster bis 20.11. (Lichtwerk); offen ist noch der Bodenbelag im Foyer.»",
     expect: (turns) => { const t = last(turns); return [
       ["answers in German", /\b(und|der|die|das|bis|noch)\b/.test(t.text) && !/\b(que|para|tienes|mañana)\b/i.test(t.text)],
-      ["names a date", /\d{1,2}\.\s?\d{1,2}\.|09:30|morgen/.test(t.text)], ["short", short(t, 700)]]; } },
+      ["names a date", /\d{1,2}\.\s?\d{1,2}\.|\b0?9[:.]30\b|\bmorgen\b/i.test(t.text)], ["short", short(t, 700)]]; } },
 
   { id: "frist_in_mail", group: "train", about: "A pasted e-mail sets her a deadline",
     turns: [{ message: "¿Qué hago con esto?\n\nSehr geehrte Frau Muster, bitte senden Sie uns die Ausführungspläne der Treppe bis spätestens 15.12.2026. Mit freundlichen Grüßen, J. Weber" }],

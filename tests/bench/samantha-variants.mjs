@@ -10,6 +10,8 @@
  *                 note after the card only say what happens; they no longer tell her how many sentences to write.
  * verstehen_tief  The same, and a turn that answers a draft just shown runs on the deeper model, as the first draft
  *                 does. On 03.12 the correction «ya le hablo de tú» was answered by the quick model alone.
+ * produktion_tief  what runs today, but every turn on the deeper model: how much of the gap is the model's capacity
+ *                 rather than what it is told (Gari, 03.12.: separate what fails because of the model from the rest).
  * verstehen_kontext  verstehen, and the note after the card says which dates and times the draft names (context, not a
  *                 rule: on 04.12 neither the rule nor the principle made her offer the calendar after a confirmed meeting).
  */
@@ -34,6 +36,8 @@ function mitEntwurfTool(description) {
 
 export const VARIANTS = {
   produktion: { about: "what runs today", rules: OFFICE_TOOL_RULES, tools: OFFICE_TOOLS, entwurfNote: ENTWURF_GEZEIGT, deepAfterDraft: false },
+  produktion_tief: { about: "what runs today, every turn on the deeper model", rules: OFFICE_TOOL_RULES, tools: OFFICE_TOOLS,
+    entwurfNote: ENTWURF_GEZEIGT, deepAfterDraft: false, deepAlways: true },
   verstehen: { about: "the draft paragraph as understanding, tool texts that only say what happens",
     rules: OFFICE_TOOL_RULES.replace(ENTWURF_ABSATZ, ENTWUERFE_VERSTEHEN), tools: mitEntwurfTool(ENTWURF_TOOL_VERSTEHEN),
     entwurfNote: ENTWURF_GEZEIGT_VERSTEHEN, deepAfterDraft: false },
@@ -50,7 +54,7 @@ export function checkVariants() {
   const problems = [];
   if (!ENTWURF_ABSATZ.test(OFFICE_TOOL_RULES)) problems.push("the draft paragraph of OFFICE_TOOL_RULES was not found");
   for (const [name, v] of Object.entries(VARIANTS)) {
-    if (name !== "produktion" && v.rules === OFFICE_TOOL_RULES) problems.push(name + " changes nothing in the rules");
+    if (!/^produktion/.test(name) && v.rules === OFFICE_TOOL_RULES) problems.push(name + " changes nothing in the rules");
     if (!v.tools.some((t) => t.name === "entwurf_zeigen")) problems.push(name + " has no draft tool");
   }
   return problems;

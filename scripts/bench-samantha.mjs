@@ -77,7 +77,7 @@ async function playTurn(scenario, a, history, message, key, afterDraft) {
     { role: "user", content: [{ type: "input_text", text: "CONTEXTO PRIVADO\n" + JSON.stringify(a.context) }] },
     ...dialogueTurnInput(stamped, message, { ...DIALOGUE_WINDOW, timeZone: "Europe/Berlin", profile: "office", ownerName: "Mara" })
   ];
-  const deepStart = a.variant.deepAfterDraft && afterDraft;
+  const deepStart = !!a.variant.deepAlways || (a.variant.deepAfterDraft && afterDraft);
   let model = deepStart ? DEEP : FAST, effort = bareGreeting(message) ? "low" : "medium";
   let deep = deepStart, rewritten = false, live = a.tools, text = "", draft = null, rounds = 0;
   const usage = { input: 0, output: 0 };
