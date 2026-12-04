@@ -71,3 +71,14 @@ test('the turn: drafts on the deeper model with medium effort, a card in the rep
   assert.ok(ai.includes("writing:'{Wer} schreibt den Entwurf …'"));
   assert.ok(ai.includes("writing:'Isabella está redactando el borrador…'"));
 });
+
+// Samantha bench (04.12.2026): what a draft names as dates and times, as context for what may follow the card.
+test('zeitpunkteImText: weekdays, dates and times as written, German and Spanish, no greeting',async()=>{
+  const {zeitpunkteImText}=await import('../supabase/functions/_shared/office-tools.mjs');
+  assert.deepEqual(zeitpunkteImText('Hallo Max,\nFreitag um 10 Uhr passt mir gut.'),['Freitag um 10 Uhr']);
+  assert.deepEqual(zeitpunkteImText('die Pläne bekommst du am Montag.'),['am Montag']);
+  assert.deepEqual(zeitpunkteImText('bitte bis spätestens 15.12.2026 senden'),['15.12.2026']);
+  assert.deepEqual(zeitpunkteImText('el jueves a las 10 me va bien'),['el jueves a las 10']);
+  assert.deepEqual(zeitpunkteImText('Guten Morgen Herr Weber, vielen Dank.'),[]);
+  assert.deepEqual(zeitpunkteImText('Viele Grüße'),[]);
+});

@@ -10,8 +10,10 @@
  *                 note after the card only say what happens; they no longer tell her how many sentences to write.
  * verstehen_tief  The same, and a turn that answers a draft just shown runs on the deeper model, as the first draft
  *                 does. On 03.12 the correction «ya le hablo de tú» was answered by the quick model alone.
+ * verstehen_kontext  verstehen, and the note after the card says which dates and times the draft names (context, not a
+ *                 rule: on 04.12 neither the rule nor the principle made her offer the calendar after a confirmed meeting).
  */
-import { OFFICE_TOOLS, OFFICE_TOOL_RULES, ENTWURF_GEZEIGT } from "../../supabase/functions/_shared/office-tools.mjs";
+import { OFFICE_TOOLS, OFFICE_TOOL_RULES, ENTWURF_GEZEIGT, zeitpunkteImText } from "../../supabase/functions/_shared/office-tools.mjs";
 
 const ENTWURF_ABSATZ = /OFFICE · ENTWÜRFE: [^]*?Nunca repitas el borrador en tu texto\./;
 
@@ -19,6 +21,12 @@ export const ENTWUERFE_VERSTEHEN = "OFFICE · ENTWÜRFE: un mensaje que la perso
 
 const ENTWURF_TOOL_VERSTEHEN = "Show the draft of a message the member will send herself (e-mail, reply, letter, Teams or chat message, SMS) as a card with «Kopieren» and «In Mail öffnen». One draft when the way is clear; two or three only when they lead to different outcomes, never mere variants of tone. Never repeat the draft in your text.";
 const ENTWURF_GEZEIGT_VERSTEHEN = "Die App zeigt die Karte. Wiederhole den Entwurf nicht.";
+
+/** The note after the card with what the draft names, as context for what may follow. */
+export function notizMitZeitpunkten(varianten) {
+  const z = zeitpunkteImText((Array.isArray(varianten) ? varianten : []).map((v) => String(v?.text || "")).join("\n"));
+  return ENTWURF_GEZEIGT_VERSTEHEN + (z.length ? " Im Entwurf genannt: " + z.join("; ") + "." : "");
+}
 
 function mitEntwurfTool(description) {
   return OFFICE_TOOLS.map((t) => (t.name === "entwurf_zeigen" ? { ...t, description } : t));
@@ -31,7 +39,10 @@ export const VARIANTS = {
     entwurfNote: ENTWURF_GEZEIGT_VERSTEHEN, deepAfterDraft: false },
   verstehen_tief: { about: "verstehen, and an answer to a draft just shown runs on the deeper model",
     rules: OFFICE_TOOL_RULES.replace(ENTWURF_ABSATZ, ENTWUERFE_VERSTEHEN), tools: mitEntwurfTool(ENTWURF_TOOL_VERSTEHEN),
-    entwurfNote: ENTWURF_GEZEIGT_VERSTEHEN, deepAfterDraft: true }
+    entwurfNote: ENTWURF_GEZEIGT_VERSTEHEN, deepAfterDraft: true },
+  verstehen_kontext: { about: "verstehen, and the note after the card names the dates and times in the draft",
+    rules: OFFICE_TOOL_RULES.replace(ENTWURF_ABSATZ, ENTWUERFE_VERSTEHEN), tools: mitEntwurfTool(ENTWURF_TOOL_VERSTEHEN),
+    entwurfNote: notizMitZeitpunkten, deepAfterDraft: false }
 };
 
 /** A variant that did not replace its paragraph would compare nothing: fail loudly instead. */

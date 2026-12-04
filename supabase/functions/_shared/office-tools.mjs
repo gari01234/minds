@@ -964,6 +964,19 @@ export function entwurfAusArgs(a) {
 // What the engine tells her after the card is shown (also used by the Samantha bench, so both say the same).
 export const ENTWURF_GEZEIGT = "Die App zeigt die Karte. Schreib jetzt nur ein, zwei Sätze in der Sprache der Person (warum so, eventuell ein Tipp); wiederhole den Entwurf nicht.";
 
+// Dates and times a draft names (04.12.2026, Samantha bench): context for what may follow the card, e.g. a meeting
+// to put in the calendar. Only what the text says, in German or Spanish; nothing is computed or guessed.
+const ZEITPUNKT = /(?:\b(?:am|bis|zum|ab|el|hasta)\s+)?\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|(?<!guten )morgen|übermorgen|lunes|martes|miércoles|jueves|viernes|sábado|domingo|mañana|\d{1,2}\.\s?\d{1,2}\.(?:\d{2,4})?)\b(?:[^.\n?!]{0,24}?(?:\d{1,2}(?:[:.]\d{2})?\s?uhr\b|\d{1,2}:\d{2}|a las \d{1,2}(?::\d{2})?))?/giu;
+export function zeitpunkteImText(text) {
+  const out = [];
+  for (const m of String(text || "").matchAll(ZEITPUNKT)) {
+    const t = m[0].replace(/\s+/g, " ").trim();
+    if (t && !out.some(x => x.toLowerCase() === t.toLowerCase())) out.push(t);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
 // The draft as text for the history of the next turns («hazlo más corto» needs the draft itself).
 export function entwurfAlsText(entwurf) {
   const varianten = Array.isArray(entwurf?.varianten) ? entwurf.varianten.slice(0, 3) : [];
