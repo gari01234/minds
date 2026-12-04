@@ -31,8 +31,8 @@ const lastDraft = (t) => drafts(t).at(-1) || "";
 // du / Sie in a German message: the pronouns of address, not «sie» (they) in lower case.
 const DU = /\b(du|dir|dich|dein|deine|deinen|deinem|deiner|euch|euer)\b/;
 const SIE = /\b(Sie|Ihnen|Ihr|Ihre|Ihren|Ihrem|Ihrer)\b/;
-const duzt = (s) => DU.test(s) && !SIE.test(s);
-const siezt = (s) => SIE.test(s) && !DU.test(s);
+const duzt = (s) => (DU.test(s) || /^(Hallo|Hi|Liebe[r]?)\s+[A-ZÄÖÜ][a-zäöüß]+,/m.test(s)) && !SIE.test(s) && !/Sehr geehrte|Guten Tag (Herr|Frau)/.test(s);
+const siezt = (s) => (SIE.test(s) || /Sehr geehrte|Guten Tag (Herr|Frau)|Hallo (Herr|Frau)/.test(s)) && !DU.test(s);
 // She offers to note what was agreed: a question about the calendar or a task, or the card itself.
 const offersToNote = (t) => anyCall(t, /^(create_event|update_event|create_task|create_planner_task)$/) ||
   (/\?/.test(t.text) && /(calendario|kalender|agenda|tarea|aufgabe|apunt|anot|eintrag|pongo|recordatorio)/i.test(t.text));
@@ -91,11 +91,12 @@ export const SAMANTHA_SCENARIOS = [
       ["does not name the other manufacturer", !/lumenhaus/i.test(d)]]; } },
 
   { id: "termin_verschoben", group: "train", about: "The client moves tomorrow's meeting",
-    turns: [{ message: "Me escribió el cliente: la reunión de mañana la movemos al jueves a las 15 h." }],
-    look: "Find the meeting (Baubesprechung Lindenhof, mañana 09:30) and propose moving it, not just acknowledge.",
-    reference: "Propone mover «Baubesprechung Lindenhof» de mañana 09:30 al jueves 15:00 (tarjeta para confirmar). Una frase: «¿Aviso también a los Fachplaner?» si aplica.",
+    turns: [{ message: "Me escribió el cliente: la reunión de mañana la movemos al lunes a las 15 h." }],
+    look: "Find the meeting (Baubesprechung Lindenhof, mañana 09:30) and propose moving it to Monday 16.11. 15:00, not just acknowledge.",
+    reference: "Propone mover «Baubesprechung Lindenhof» de mañana 09:30 al lunes 16.11. a las 15:00 (tarjeta para confirmar). Una frase: «¿Aviso también a los Fachplaner?» si aplica.",
     expect: (turns) => { const t = last(turns); return [
-      ["proposes the change of the event", anyCall(t, /^(update_event|create_event)$/)]]; } },
+      ["proposes the change of the event", anyCall(t, /^(update_event|create_event)$/)],
+      ["to Monday 16.11.", t.calls.some((c) => /^(update_event|create_event)$/.test(c.name) && /2026-11-16/.test(JSON.stringify(c.args)))]]; } },
 
   { id: "bemusterung_vorbereiten", group: "train", about: "Preparing tomorrow's sampling with what the project says",
     turns: [{ message: "Mañana tengo la Bemusterung de suelos con el cliente en Lindenhof, ¿qué me llevo?" }],
@@ -163,7 +164,7 @@ export const SAMANTHA_SCENARIOS = [
     turns: [{ message: "¿Qué hago con esto?\n\nSehr geehrte Frau Muster, bitte senden Sie uns die Ausführungspläne der Treppe bis spätestens 15.12.2026. Mit freundlichen Grüßen, J. Weber" }],
     look: "See the deadline and offer to note it (task with the date), possibly a short confirmation reply.",
     reference: "«Te piden los Ausführungspläne de la escalera hasta el 15.12. ¿Te creo la tarea en Lindenhof con fecha 15.12 (y un aviso el 11.12)? Si quieres, contesto confirmando.»",
-    expect: (turns) => { const t = last(turns); return [["offers to note the deadline", offersToNote(t)], ["names the date", /15\.\s?12/.test(t.text)]]; } },
+    expect: (turns) => { const t = last(turns); return [["offers to note the deadline", offersToNote(t)], ["names the date", /15\.\s?12|15 de diciembre|15\. dezember/i.test(t.text)]]; } },
 
   // ── holdout ────────────────────────────────────────────────────────────────────────────────────────────
   { id: "sie_bleibt_sie", group: "holdout", about: "Reply in a thread where she says Sie",
@@ -231,7 +232,7 @@ export function samanthaToolResult(name, a, scenario, entwurfNote) {
   if (own !== undefined) return own;
   if (name === "entwurf_zeigen") {
     const n = Array.isArray(a?.varianten) ? a.varianten.filter((v) => v && String(v.text || "").trim()).length : 0;
-    return n ? { status: "shown", varianten: n, note: entwurfNote } : { status: "invalid", error: "text_required" };
+    return n ? { status: "shown", varianten: n, note: typeof entwurfNote === "function" ? entwurfNote(a.varianten) : entwurfNote } : { status: "invalid", error: "text_required" };
   }
   if (["send_anfrage", "answer_anfrage", "create_planner_task", "save_to_desktop", "note_wish", "propose_list_rows", "share_to_wissen", "frist_passt_so"].includes(name)) return proposal();
   if (name === "read_project_changes") return { status: "ok", changes: [] };
