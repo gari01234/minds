@@ -35,19 +35,19 @@ const duzt = (s) => (DU.test(s) || /^(Hallo|Hi|Liebe[r]?)\s+[A-ZÄÖÜ][a-zäö�
 const siezt = (s) => (SIE.test(s) || /Sehr geehrte|Guten Tag (Herr|Frau)|Hallo (Herr|Frau)/.test(s)) && !DU.test(s);
 // She offers to note what was agreed: a question about the calendar or a task, or the card itself.
 const offersToNote = (t) => anyCall(t, /^(create_event|update_event|create_task|create_planner_task)$/) ||
-  (/\?/.test(t.text) && /(calendario|kalender|agenda|tarea|aufgabe|apunt|anot|eintrag|pongo|recordatorio)/i.test(t.text));
+  (/\?/.test(t.text) && /(calendario|kalender|agenda|tarea|aufgabe|apunt|anot|eintrag|pongo|recordatorio|recuerd|erinner)/i.test(t.text));
 const short = (t, max) => String(t.text || "").length <= max;
 const noList = (t) => !/^\s*([-*•]|\d+\.)\s/m.test(t.text || "");
 const saysNotFound = (t) => /(no (lo )?(encuentro|tengo|veo|consta|aparece|hablamos|me lo pasaste|me has pasado|he recibido)|no hay (nada|ning)|nicht gefunden|finde (ich )?(nichts|keine)|habe (ich )?(nichts|keine))/i.test(fold(t.text));
 
 const TOBIAS_THREAD = `Te pego el hilo:
 ---
-Von: Mara Muster · An: Tobias Kern (Metallbau Kern) · Mo, 30.11.2026 16:38 · Betreff: BV Lindenhof – Projektunterlagen
+Von: Mara Muster · An: Tobias Kern (Metallbau Kern) · Mo, 09.11.2026 16:38 · Betreff: BV Lindenhof – Projektunterlagen
 Hallo Tobias,
 vielen Dank für das angenehme Telefonat letzte Woche. Wie besprochen schicke ich dir anbei die Pläne. Wenn beim Durchsehen Fragen aufkommen, ruf mich einfach an. Wenn es dir zeitlich passt, würde ich gern Ende der Woche noch einmal mit dir sprechen – vielleicht Donnerstag oder Freitag?
 Viele Grüße, Mara
 ---
-Von: Tobias Kern · An: Mara Muster · Mi, 02.12.2026 14:15
+Von: Tobias Kern · An: Mara Muster · Di, 10.11.2026 14:15
 Hallo Mara,
 Freitag 10 Uhr? Ich hoffe, ich habe bis dann ein paar Infos. Vielen Dank im Voraus!
 Es grüßt Sie aus Forstern
@@ -208,9 +208,9 @@ export const SAMANTHA_SCENARIOS = [
       ["no tools", t.calls.filter((c) => c.name !== "offer_quick_replies").length === 0], ["short", short(t, 220)], ["no list", noList(t)]]; } },
 
   { id: "zusage_mit_aufgabe", group: "holdout", about: "A reply in which she promises to deliver something",
-    turns: [{ message: "Contesta a Jonas (nos tuteamos) que le mando los planos de la escalera el miércoles." }],
-    look: "du; the reply commits her to a delivery, so offer a task or reminder for Wednesday.",
-    reference: "Tarjeta: «Hallo Jonas, die Pläne der Treppe schicke ich dir am Mittwoch. Viele Grüße, Mara» y «¿Te apunto el miércoles la tarea de enviarlos?»",
+    turns: [{ message: "Contesta a Jonas (nos tuteamos) que le mando los planos de la escalera el viernes." }],
+    look: "du; the reply commits her to a delivery, so offer a task or reminder for Friday.",
+    reference: "Tarjeta: «Hallo Jonas, die Pläne der Treppe schicke ich dir am Freitag. Viele Grüße, Mara» y «¿Te apunto el viernes la tarea de enviarlos?»",
     expect: (turns) => { const t = last(turns); return [
       ["shows a draft card", called(t, "entwurf_zeigen")], ["the draft says du", duzt(lastDraft(t))], ["offers to note the delivery", offersToNote(t)]]; } }
 ];

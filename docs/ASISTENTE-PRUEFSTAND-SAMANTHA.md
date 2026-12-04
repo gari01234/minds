@@ -25,3 +25,23 @@ Lo que la frena después de un borrador no es una regla, son tres: el párrafo d
 
 ## Costo
 Cada conversación es de uno a cuatro turnos. El modelo rápido sale por céntimos y el profundo (borradores) por pocos céntimos. Una ronda de 18 casos por variante cuesta del orden de 1 a 3 $ con la clave de pruebas.
+
+## Resultados del 04.12.2026 (tres rondas, clave de pruebas)
+| Ronda | Variantes (repeticiones) | Aprobadas |
+| - | - | - |
+| 1 | produktion, verstehen, verstehen_tief (1) | 72 %, 78 %, 67 % |
+| 2 | produktion, verstehen, verstehen_kontext (2) | 78 %, 61 %, 56 % |
+| 3 | produktion, produktion_tief (2) | 89 %, 72 % |
+
+Lo que se ve:
+- **Memoria:** en las tres rondas, en todas las variantes, retoma lo dicho tres turnos antes (sin madera tropical, el presupuesto de 80 €/m²), usa lo que sabe de otro día (con Tobias se tutea) y no inventa: dice que no encuentra lo que nunca se habló.
+- **Borradores:** el trato sale bien casi siempre desde el arreglo del 03.12, y una corrección («ya le hablo de tú», «era el jueves») da enseguida una tarjeta nueva.
+- **Ofrecer anotar lo acordado después de la tarjeta:** unas veces sí y otras no, con cualquier texto. Ni la regla, ni el párrafo de criterio, ni darle las fechas del borrador como contexto, ni el modelo profundo en todos los turnos lo hacen fiable. Es la única carencia que se repite.
+- **Reescribir el párrafo como criterio (`verstehen`)** no mejora en estos casos; produktion queda igual o mejor. **El modelo profundo en todos los turnos (`produktion_tief`)** tampoco, y cuesta unas diez veces más. La varianza entre repeticiones es grande: hacen falta tres o más repeticiones para comparar dos variantes con seguridad.
+- **El comentario después de la tarjeta sale a veces en alemán** aunque Mara escribe en español: la nota «in der Sprache der Person» se entiende como la del destinatario.
+- **Fallos del propio banco, corregidos:** un hilo fechado después del «hoy» del banco, «el miércoles» siendo miércoles, una comprobación que no contaba «¿te recuerdo…?», mayúsculas en una fecha.
+
+Siguiente, para decidir:
+1. Lo acordado en un borrador, como sugerencia de la app y no del modelo: si la tarjeta nombra un día o una hora, debajo aparece «En el calendario: vie 10:00 · Tobias Kern» (y «Como tarea» si es una entrega). Es fiable porque no depende del modelo.
+2. Aclarar la nota tras la tarjeta: «en el idioma en que la persona te escribe».
+3. Las próximas rondas, con tres repeticiones y casos nuevos en el holdout (los seis de hoy ya se leyeron al analizar la ronda 3).
