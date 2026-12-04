@@ -1,0 +1,84 @@
+name: Samantha bench (Office conversations)
+# Gari, 03.12.2026: conversaciones ficticias con Samantha, compararlas con lo que respondería Claude y mejorar
+# su comprensión sin reglas sobre reglas; también memoria. The conversations are invented (no real person,
+# client or project) and every tool answers with synthetic data: nothing reaches a database.
+#
+# Manual on purpose: it calls a real model and costs money, so it never runs on a push or a PR.
+# It uses the dedicated bench key of the «supabase» environment, never a production key.
+on:
+  workflow_dispatch:
+    inputs:
+      variants:
+        description: 'Variants, separated by spaces: produktion verstehen verstehen_tief'
+        required: false
+        default: 'produktion verstehen verstehen_tief'
+      repeat:
+        description: 'How many times to play each conversation (a model is not deterministic)'
+        required: false
+        default: '1'
+      cases:
+        description: 'Optional: only these case ids, separated by spaces'
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: samantha-bench
+  cancel-in-progress: false
+jobs:
+  assembly:
+    name: Conversations assemble without a model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/bench-samantha.mjs --dry-run > /dev/null
+  bench:
+    name: Play the conversations
+    needs: assembly
+    runs-on: ubuntu-latest
+    environment: supabase
+    timeout-minutes: 90
+    env:
+      OPENAI_API_KEY: ${{ secrets.MINDS_PARITY_OPENAI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check the bench key is configured
+        run: |
+          if [ -z "$OPENAI_API_KEY" ]; then
+            echo "::error::Add MINDS_PARITY_OPENAI_API_KEY to the 'supabase' environment (a dedicated bench key, never a production one)."
+            exit 1
+          fi
+      - name: Play
+        run: |
+          args=""
+          for v in ${{ inputs.variants }}; do args="$args --variant $v"; done
+          for id in ${{ inputs.cases }}; do args="$args --case $id"; done
+          node scripts/bench-samantha.mjs $args --repeat "${{ inputs.repeat }}" --out bench/samantha-report.json > /dev/null
+      - name: What the numbers say
+        if: always()
+        run: |
+          [ -f bench/samantha-report.json ] || exit 0
+          node -e '
+            const r=require("./bench/samantha-report.json");
+            const pct=v=>(v*100).toFixed(0)+"%";
+            if(r.error){console.log("The bench could not run: "+r.error+". "+(r.error_detail||""));process.exit(0)}
+            for(const [v,a] of Object.entries(r.results)){
+              console.log(`\n${v}: ${pct(a.pass_rate)} (train ${pct(a.train)}, holdout ${pct(a.holdout)}), ${a.mean_input_tokens} input tokens per conversation`);
+              for(const c of a.cases.filter(c=>!c.pass_all))console.log(`  - ${c.id} [${c.group}] (${c.passes}/${c.of}): ${c.failed_checks.map(f=>f.name).join("; ")||c.errors.join("; ")}`);
+            }'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: samantha-bench-report
+          path: bench/samantha-report.json
+          if-no-files-found: ignore
