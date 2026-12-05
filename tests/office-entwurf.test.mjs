@@ -82,3 +82,12 @@ test('zeitpunkteImText: weekdays, dates and times as written, German and Spanish
   assert.deepEqual(zeitpunkteImText('Guten Morgen Herr Weber, vielen Dank.'),[]);
   assert.deepEqual(zeitpunkteImText('Viele Grüße'),[]);
 });
+
+// Gari, 05.12.2026 (Samantha bench): the comment after the card sometimes came in German although he writes Spanish;
+// «in der Sprache der Person» was read as the recipient's language.
+test('the comment after the card is in the language the member writes in, not the recipient\'s',async()=>{
+  const {ENTWURF_GEZEIGT,OFFICE_TOOLS}=await import('../supabase/functions/_shared/office-tools.mjs');
+  assert.match(ENTWURF_GEZEIGT,/in der Sprache, in der die Person mit dir schreibt/);
+  assert.match(OFFICE_TOOL_RULES,/en el idioma en que la persona te escribe \(no el del destinatario\)/);
+  assert.match(OFFICE_TOOLS.find(t=>t.name==='entwurf_zeigen').description,/in the language the member writes to you in \(not the recipient's\)/);
+});
