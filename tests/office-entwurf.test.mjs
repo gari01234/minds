@@ -22,11 +22,13 @@ test('the tool: one to three drafts, a subject for e-mails and letters, an addre
 // Gari, 03.12.2026: the first draft used «Sie» although his own e-mail in the thread already said «Hallo <Vorname> … dir»
 // (the other side's «Es grüßt Sie» was read as the register); his correction got «habría sido mejor …» instead of a new
 // draft; and the draft that accepted a meeting ended without asking whether to put it in the calendar.
-test('register from the person, a correction is a new draft, an agreed date ends with one question',()=>{
+test('register from the person, a correction is a new draft, a named date gets the app\'s calendar button',()=>{
   assert.match(OFFICE_TOOL_RULES,/El trato \(du o Sie\) es el que la propia persona ya usa con el destinatario en el hilo o la imagen/);
   assert.match(OFFICE_TOOL_RULES,/una fórmula de cortesía del otro \(«Es grüßt Sie»\) no lo cambia; sin indicios, «Sie»/);
   assert.match(OFFICE_TOOL_RULES,/Si la persona corrige o comenta un borrador que acabas de mostrar .*vuelve a usar entwurf_zeigen en ese mismo turno con la versión corregida/);
-  assert.match(OFFICE_TOOL_RULES,/Si el mensaje acepta o fija una cita, un plazo o un encargo de la persona, termina con una sola pregunta concreta para dejarlo anotado/);
+  // 05.12.2026 (Gari: «Botón sí»): the Office shows a calendar button under the card; she no longer has to ask.
+  assert.match(OFFICE_TOOL_RULES,/Si el borrador nombra un día \(y una hora\), la app pone debajo de la tarjeta un botón para pasarlo al calendario, o a una tarea si es un plazo: no hace falta que lo preguntes\./);
+  assert.doesNotMatch(OFFICE_TOOL_RULES,/termina con una sola pregunta concreta para dejarlo anotado/);
   assert.doesNotMatch(OFFICE_TOOL_RULES,/escribe solo una o dos frases/,'«solo» kept her from asking the next step');
   assert.doesNotMatch(OFFICE_TOOL_RULES,/«Sie», salvo que el hilo ya use «du»/);
 
