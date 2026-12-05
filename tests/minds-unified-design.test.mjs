@@ -8,8 +8,8 @@ const index=read('apps/isabella/index.html');
 const sw=read('apps/isabella/sw.js');
 const html=read('apps/isabella/shell.js');
 test('Unified design is the final stylesheet and part of offline shell',()=>{
-  assert.match(index,/work-polish\.css\?v=1[\s\S]*minds-unified-surface\.css\?v=1/);
-  assert.match(sw,/minds-unified-surface\.css\?v=1/);
+  assert.match(index,/work-polish\.css\?v=1[\s\S]*minds-unified-surface\.css\?v=2/);
+  assert.match(sw,/minds-unified-surface\.css\?v=2/);
   assert.match(css,/--minds-ui-accent:#007aff/);
   assert.match(css,/-apple-system/);
 });

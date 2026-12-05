@@ -1,4 +1,4 @@
-const CACHE_NAME = 'isabella-shell-v207';
+const CACHE_NAME = 'isabella-shell-v208';
 const SHELL = [
   './',
   './index.html',
@@ -18,7 +18,7 @@ const SHELL = [
   './work-buckets.css?v=1',
   './work-apple.css?v=1',
   './work-polish.css?v=1',
-  './minds-unified-surface.css?v=1',
+  './minds-unified-surface.css?v=2',
   './voice-output.css?v=6',
   './chat-apple-finish.css?v=1',
   './minds-detail-parity.css?v=1',
