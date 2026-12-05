@@ -1,0 +1,37 @@
+# Pläne, Bilder, Modelle und große Dateien lesen (05.12.2026)
+
+Gari: «que la IA lea planos, imágenes, modelos y archivos grandes del Desktop … resuélvelo todo».
+
+## Was jetzt gelesen wird
+
+| Datei | Wie | Wo |
+|---|---|---|
+| PDF und Bilder (png, jpg, webp, gif) bis 48 MB, ohne Docling | Das Dokumentmodell (Terra, `documentModel`) liest die Datei einmal: aller Text wörtlich, Seite für Seite («## Seite N»), Zeichnungen, Pläne und Fotos sachlich beschrieben (Plankopf, Maßstab, Räume und Flächen, Maße, Materialien, Hinweise; bei Fotos Bauteil, Zustand, Mängel). | `supabase/functions/_shared/work-lesefassung.mjs` |
+| bis 20 MB | Die Datei geht inline an das Modell (wie bisher bei den Claims). | |
+| 20–48 MB | Das Modell holt die Datei über eine signierte URL (15 min); die Funktion hält kein großes Base64. | |
+| HEIC/HEIF (iPhone) | Der Browser wandelt beim Hochladen in JPEG um (Safari kann das; Chrome/Edge unter Windows nicht – dann bleibt das Original und ein Hinweis erscheint). | `apps/isabella/datei-vorbereitung.js` |
+| IFC (jede Größe) | Der Browser liest das Modell beim Hochladen und legt einen **Modellauszug** in `metadata.ifc_auszug` (Projekt, Geschosse mit Höhen, Räume mit Flächen aus den Mengen, Bauteile pro Geschoss, Fenster- und Türtypen, Materialien; höchstens 40 000 Zeichen). Die Engine liest nur den Auszug, nie das Modell. Geometrie wird nicht ausgewertet. | `datei-vorbereitung.js`, `work-ingest-core.ts` |
+| DWG, PLN, RVT, SKP, 3DM, DXF | Kein Leser. Beim Hochladen erscheint der Hinweis, die Pläne zusätzlich als PDF oder das Modell als IFC abzulegen. | `datei-vorbereitung.js` |
+| PDF über 48 MB | Weiterhin `needs_larger_worker`. Offen: Docling-Server oder Teilen im Browser (Entscheidung Gari). | |
+
+## Wie die Lesefassung gespeichert wird
+
+- Als Quelltext in `minds_work_source_segments`: `locator_class: unverified_page`, `coverage: partial_text`, Seiten als `page_text` mit `{page, verified:false, reading:"model"}`, ein Bild als `unpaged_text`. Extractor `openai-lesefassung:<modell>` bzw. `ifc-auszug-v1`.
+- Die Claims werden aus dem gelesenen Text gezogen (wie bei Docling), nicht ein zweites Mal aus der Datei.
+- Einmal lesen: Hat eine Version schon Quelltext, wird er bei einem neuen Versuch wiederverwendet; es wird nicht noch einmal bezahlt.
+- Kosten in `minds_ai_usage` mit `feature: "work_source_reading"`.
+- Schlägt das Lesen fehl, bleibt eine Datei bis 20 MB beim bisherigen Weg (Claims direkt aus der Datei); eine größere wartet (`lesefassung_failed`).
+
+## Schalter
+
+- `WORK_LESEFASSUNG=off` schaltet das Lesen ab (dann wie vorher).
+- `WORK_LESEFASSUNG_MODEL` setzt ein anderes Modell; sonst `documentModel` (Terra; `OPENAI_DEEP_MODEL=gpt-5.6-luna` stellt auf Luna).
+- Ist Docling konfiguriert, liest weiterhin Docling.
+
+## Grenzen
+
+- Seitenangaben der Lesefassung sind ungeprüft (das Modell hat die Seite gelesen, niemand hat sie extrahiert); deshalb nie `complete_text`.
+- Maße und Flächen in Plänen gibt das Modell nur wieder, wenn sie lesbar beschriftet sind; es rechnet und schätzt nicht.
+- Der IFC-Auszug kennt nur, was das Modell als Attribute und Mengen mitliefert.
+
+Tests: `tests/work-lesefassung.test.mjs`, `tests/datei-vorbereitung.test.mjs`.

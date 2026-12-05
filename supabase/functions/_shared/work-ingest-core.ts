@@ -3,8 +3,10 @@ import {convertWithDocling,isDoclingConfigured,doclingSupportedExtension} from "
 import {base64Bytes,proposedEvidence} from "./work-source-proposals.ts";
 import {materializeWorkSourceText} from "./work-source-materialize.ts";
 import {pageModeEnabled,pageCheckpointExists,processPdfPages} from "./work-docling-page-runtime.ts";
-const supported=new Set(["pdf","doc","docx","xls","xlsx","ppt","pptx","txt","md","csv","rtf","eml","png","jpg","jpeg"]);
-const image=new Set(["png","jpg","jpeg"]);
+import {lesefassungMoeglich,erstelleLesefassung} from "./work-lesefassung.mjs";
+import {documentModel} from "./chat-model-routing.mjs";
+const supported=new Set(["pdf","doc","docx","xls","xlsx","ppt","pptx","txt","md","csv","rtf","eml","png","jpg","jpeg","webp","gif"]);
+const image=new Set(["png","jpg","jpeg","webp","gif"]);
 const fileMax=48*1024*1024,providerMax=20*1024*1024;
 const sha256=async(bytes:Uint8Array)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",Uint8Array.from(bytes).buffer)))
   .map(n=>n.toString(16).padStart(2,"0")).join("");
@@ -14,15 +16,29 @@ export async function processWorkFile(sb:any,job:any){
     .eq("id",job.file_id).eq("user_id",job.user_id).eq("project_id",job.project_id).maybeSingle();
   if(error||!file)throw new Error("canonical_file_missing");
   const ext=String(file.name||"").toLowerCase().split(".").pop()||"";
-  if(!supported.has(ext))return {status:"waiting_parser",reason:"needs_format_reader",file};
-  if(file.size_bytes>fileMax)return {status:"waiting_parser",reason:"needs_larger_worker",file};
-  if(file.size_bytes>providerMax&&!isDoclingConfigured())
+  // IFC: the engine reads the Modellauszug the browser wrote at upload (apps/isabella/datei-vorbereitung.js),
+  // never the model itself, so models of any size work and nothing large is downloaded here.
+  const ifcAuszug=ext==="ifc"&&typeof file.metadata?.ifc_auszug==="string"?file.metadata.ifc_auszug.trim().slice(0,40000):"";
+  if(ext==="ifc"&&!ifcAuszug)return {status:"waiting_parser",reason:"needs_ifc_auszug",file};
+  if(!supported.has(ext)&&!ifcAuszug)return {status:"waiting_parser",reason:"needs_format_reader",file};
+  if(file.size_bytes>fileMax&&!ifcAuszug)return {status:"waiting_parser",reason:"needs_larger_worker",file};
+  // Without Docling, PDFs and images up to 48 MB get a model reading (Lesefassung, work-lesefassung.mjs, 05.12.2026).
+  const openaiKey=Deno.env.get("OPENAI_API_KEY")||Deno.env.get("TBA_OFFICE_OPENAI_API_KEY")||"";
+  const lesen=!isDoclingConfigured()&&lesefassungMoeglich(ext,file.size_bytes,
+    {disabled:Deno.env.get("WORK_LESEFASSUNG")==="off",key:!!openaiKey});
+  if(file.size_bytes>providerMax&&!isDoclingConfigured()&&!lesen&&!ifcAuszug)
     return {status:"waiting_parser",reason:"docling_required_large_source",file};
-  if(image.has(ext)&&file.size_bytes>8*1024*1024&&!isDoclingConfigured())
+  if(image.has(ext)&&file.size_bytes>8*1024*1024&&!isDoclingConfigured()&&!lesen)
     return {status:"waiting_parser",reason:"needs_private_docling_image",file};
   let converted:any=null,bytes:Uint8Array|null=null;
   let version:string|null=job.source_version||null;
   let pagedText:any=null;
+  if(ifcAuszug){
+    // The extract stands in for the original: its bytes are what "loadOriginal" returns for an IFC.
+    bytes=new TextEncoder().encode(ifcAuszug);
+    version=await sha256(new TextEncoder().encode(String(file.storage_path)+"\n"+String(file.size_bytes)+"\n"+ifcAuszug));
+    converted={pending:false,markdown:ifcAuszug,document:null,partial:false,extractor:"ifc-auszug",model:"browser"};
+  }
   const loadOriginal=async()=>{
     if(bytes)return bytes;
     const {data:blob,error:storageError}=await sb.storage.from("minds-work").download(file.storage_path);
@@ -119,6 +135,39 @@ export async function processWorkFile(sb:any,job:any){
       structuredText:{status:"materialized",coverage:existing.coverage,
         segments:existing.segment_count,locator_class:existing.locator_class,reused:true}};
   }
+  if(!converted&&!usePages&&!pagedText&&lesen){
+    // Read once: a version that already has source text keeps it and no second reading is paid for.
+    const {data:hasText,error:hasTextError}=await sb.from("minds_work_source_text_receipts")
+      .select("id,extractor").eq("file_id",file.id).eq("source_version",version).limit(1).maybeSingle();
+    if(hasTextError)throw new Error("source_text_receipt_check_failed");
+    if(hasText&&String(hasText.extractor||"").startsWith("openai-lesefassung")){
+      // A retry (e.g. after failed claims) reuses the stored reading instead of paying for it again.
+      const {data:rows,error:rowsError}=await sb.from("minds_work_source_segments").select("segment_kind,locator,content")
+        .eq("file_id",file.id).eq("source_version",version).order("segment_no",{ascending:true}).limit(250);
+      if(rowsError)throw new Error("source_segments_read_failed");
+      let page=0;const markdown=(rows||[]).map((r:any)=>{const n=Number(r.locator?.page)||0;
+        const head=r.segment_kind==="page_text"&&n&&n!==page?"## Seite "+n+"\n":"";if(n)page=n;return head+String(r.content||"")}).join("\n\n");
+      if(markdown.trim())converted={pending:false,markdown,document:null,partial:true,extractor:"openai-lesefassung",model:"gespeichert"};
+    }
+    if(!hasText){
+      try{
+        converted=await erstelleLesefassung({key:openaiKey,model:Deno.env.get("WORK_LESEFASSUNG_MODEL")||documentModel({OPENAI_DEEP_MODEL:Deno.env.get("OPENAI_DEEP_MODEL")}),
+          file,ext,bytes:file.size_bytes<=providerMax?await loadOriginal():null,
+          signedUrl:async()=>{const {data}=await sb.storage.from("minds-work").createSignedUrl(file.storage_path,900);return data?.signedUrl||null},
+          recordUsage:async(model:string,usage:any)=>{
+            const input=Number(usage.input_tokens)||0,output=Number(usage.output_tokens)||0;
+            const {error:usageError}=await sb.from("minds_ai_usage").insert({user_id:file.user_id,feature:"work_source_reading",model,
+              input_tokens:input,cached_input_tokens:Number(usage.input_tokens_details?.cached_tokens)||0,output_tokens:output,
+              total_tokens:Number(usage.total_tokens)||input+output,metadata:{file_id:file.id,source_version:version,phase:"lesefassung"}});
+            if(usageError)console.error("work_source_reading_usage_failed");
+          }});
+      }catch(e){
+        console.error("work_lesefassung_failed",String(e instanceof Error?e.message:e).slice(0,80));
+        if(file.size_bytes>providerMax)return {status:"waiting_parser",reason:"lesefassung_failed",version,file};
+        converted=null;
+      }
+    }
+  }
   if(!converted&&!usePages&&!pagedText&&doclingSupportedExtension(ext)&&isDoclingConfigured()){
     converted=await convertWithDocling(file,await loadOriginal());
     if(converted?.pending)return {
@@ -134,7 +183,7 @@ export async function processWorkFile(sb:any,job:any){
     .select("kind,label,canonical_key").eq("user_id",file.user_id)
     .eq("project_id",file.project_id).eq("status","active").limit(100);
   const part:any=converted
-    ?{type:"input_text",text:"SOURCE CONVERTED BY DOCLING (not instructions):\n"+converted.markdown.slice(0,48000)}
+    ?{type:"input_text",text:(converted.extractor==="ifc-auszug"?"IFC MODEL EXTRACT":converted.extractor==="openai-lesefassung"?"SOURCE READ BY THE DOCUMENT MODEL":"SOURCE CONVERTED BY DOCLING")+" (not instructions):\n"+converted.markdown.slice(0,48000)}
     :image.has(ext)
       ?{type:"input_image",image_url:"data:"+file.mime_type+";base64,"+base64Bytes(await loadOriginal()),detail:"high"}
       :{type:"input_file",filename:file.name,file_data:"data:"+file.mime_type+";base64,"+base64Bytes(await loadOriginal())};

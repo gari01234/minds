@@ -1,7 +1,7 @@
 /* Source text is separately versioned from Source-First Claims.
  * Claims can be absent while original text remains searchable with locators.
  */
-import {fromSheetRows,fromDoclingDocument} from "./work-text-segments.mjs";
+import {fromSheetRows,fromDoclingDocument,fromLesefassung} from "./work-text-segments.mjs";
 async function readWorkbook(bytes:Uint8Array){
   if(bytes.length>16*1024*1024)throw new Error("xlsx_too_large_for_edge_parser");
   const module=await import("npm:exceljs@4.4.0");
@@ -44,7 +44,7 @@ async function readWorkbook(bytes:Uint8Array){
 }
 export async function materializeWorkSourceText(sb:any,file:any,bytes:Uint8Array,version:string,converted:any){
   const extension=String(file.name||"").toLowerCase().split(".").pop()||"";
-  const supported=extension==="xlsx"||!!converted&&["pdf","docx","pptx","png","jpg","jpeg"].includes(extension);
+  const supported=extension==="xlsx"||!!converted&&["pdf","docx","pptx","png","jpg","jpeg","webp","gif","ifc"].includes(extension);
   if(!supported)return {status:"not_supported"};
   const {data:existing,error:priorError}=await sb.from("minds_work_source_text_receipts")
     .select("id,coverage,segment_count,locator_class").eq("file_id",file.id)
@@ -52,10 +52,15 @@ export async function materializeWorkSourceText(sb:any,file:any,bytes:Uint8Array
   if(priorError)throw new Error("source_text_receipt_check_failed");
   if(existing)return {status:"materialized",coverage:existing.coverage,
     segments:existing.segment_count,locator_class:existing.locator_class,reused:true};
+  // A model reading (work-lesefassung.mjs) and an IFC Modellauszug (datei-vorbereitung.js) keep their locators
+  // unverified; a Docling conversion keeps its own.
+  const reading=["openai-lesefassung","ifc-auszug"].includes(String(converted?.extractor||""));
   const output=extension==="xlsx"?await readWorkbook(bytes)
+    :reading?fromLesefassung(converted.markdown,{partial:converted.partial})
     :fromDoclingDocument(converted.markdown,converted.document,{partial:converted.partial});
   if(!output.segments.length)return {status:"not_readable"};
-  const parser=extension==="xlsx"?"exceljs-4.4.0":"docling-serve";
+  const parser=extension==="xlsx"?"exceljs-4.4.0":converted?.extractor==="ifc-auszug"?"ifc-auszug-v1"
+    :reading?"openai-lesefassung:"+String(converted.model||"").slice(0,60):"docling-serve";
   const {data,error}=await sb.rpc("minds_commit_work_source_segments",{
     p_user_id:file.user_id,p_project_id:file.project_id,p_file_id:file.id,
     p_source_version:version,p_extractor:parser,

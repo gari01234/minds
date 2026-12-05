@@ -72,12 +72,12 @@ test('UI uses the existing task editor, no new team login, and respects one task
 });
 test('PWA references matched files and versions',()=>{
  for(const path of ['task-team.js?v=1','task-team.css?v=1','app.js?v=152',
-   'work.js?v=34','task-detail.js?v=5','sync.js?v=pwa41',
+   'work.js?v=35','task-detail.js?v=5','sync.js?v=pwa41',
    'calendar-plan.js?v=2','dashboard.js?v=8']){
   assert.ok(html.includes(path),'HTML misses '+path);
   assert.ok(sw.includes(path),'SW misses '+path);
  }
- assert.match(sw,/isabella-shell-v206/);
+ assert.match(sw,/isabella-shell-v207/);
  assert.ok(html.indexOf('task-team.js?v=1')<html.indexOf('task-detail.js?v=5'));
 });
 
