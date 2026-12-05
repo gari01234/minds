@@ -9,6 +9,7 @@
 // history and undo, so chat, morning message, Live, routines and every device follow the same rules. Rules a browser
 // still had locally are brought over once. Wishes that need new code go to office_assistent_wuensche (own ones;
 // administrators see and answer all).
+// 05.12.2026: «Aussehen» (the assistant's avatar) sits right after the name; the editor is the Office's office-avatar.js.
 // The Window profile exits without side effects. Only authenticated owner rows
 // are read; forgetting uses a server-side RPC with independent owner checks.
 (()=>{
@@ -351,6 +352,12 @@ async function openPanel(){
       finally{save.disabled=false}
     });
     body.appendChild(form);
+    // Aussehen (05.12.2026, Gari: Avatar «Serie Blanca v3»): der Editor kommt aus dem Office-Modul office-avatar.js;
+    // fehlt es (oder scheitert es), bleibt der Abschnitt weg und der Rest des Panels unverändert.
+    if(typeof window.TBA_OFFICE_AVATAR?.editor==='function'){
+      const aussehen=t('section',null,'office-personal-aussehen');body.appendChild(aussehen);
+      try{window.TBA_OFFICE_AVATAR.editor(aussehen)}catch{aussehen.remove()}
+    }
     const arbeitsweise=t('section',null,'office-personal-arbeitsweise');body.appendChild(arbeitsweise);
     void renderArbeitsweise(arbeitsweise,id).catch(()=>{arbeitsweise.replaceChildren(t('p','Die Arbeitsweise ist gerade nicht erreichbar.'))});
     const heading=t('h3','Meine persönlichen Einstellungen');body.appendChild(heading);
