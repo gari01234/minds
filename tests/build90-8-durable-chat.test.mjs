@@ -75,7 +75,7 @@ test('90.8: asset update is PWA-cache coherent',()=>{
   const html=read('apps/isabella/index.html'),sw=read('apps/isabella/sw.js');
   assert.ok(html.includes('app.js?v=152'));
   assert.ok(html.includes('ai.js?v=63'));
-  assert.ok(sw.includes('isabella-shell-v206'));
+  assert.ok(sw.includes('isabella-shell-v207'));
   assert.ok(sw.includes('app.js?v=152'));
   assert.ok(sw.includes('ai.js?v=63'));
 });

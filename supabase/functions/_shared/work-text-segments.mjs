@@ -105,3 +105,26 @@ export function fromDoclingDocument(markdown,doc,{partial=false}={}){
       unverified_segments:segments.filter(s=>s.segment_kind==="unpaged_text").length,
       markdown_chars:clean(markdown).length,truncated}};
 }
+
+/* A model reading (Lesefassung, 05.12.2026): «## Seite N» sections become page segments, but their locators are
+ * unverified (the model read the page, nobody extracted it), and the reading never counts as complete text. */
+export function fromLesefassung(markdown,{partial=false}={}){
+  const text=clean(markdown),segments=[];
+  let truncated=true,pages=0;
+  const parts=text.split(/^##\s*Seite\s+(\d{1,4})\s*$/m);
+  const push=(kind,locator,content)=>{
+    for(const part of blocks(content)){
+      if(segments.length>=MAX_SEGMENTS){truncated=true;return}
+      segments.push({segment_no:segments.length,segment_kind:kind,locator,content:part});
+    }
+  };
+  if(clean(parts[0]))push("unpaged_text",{reading:"model"},parts[0]);
+  for(let i=1;i<parts.length;i+=2){
+    const page=Number(parts[i]);
+    if(!clean(parts[i+1]))continue;
+    pages++;
+    push("page_text",{page,verified:false,reading:"model"},parts[i+1]);
+  }
+  return {segments,coverage:"partial_text",locator_class:"unverified_page",
+    metadata:{reading:"model",pages,partial:!!partial,truncated}};
+}
