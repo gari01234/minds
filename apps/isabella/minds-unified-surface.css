@@ -162,10 +162,11 @@ body[data-section="work"] #workScreen .work-bucket-count{
     border-top:1px solid rgba(33,43,59,.075);
   }
 }
-/* Chat content: the same legible hierarchy as task cards. */
+/* Chat content: the same legible hierarchy as task cards. 05.12.2026 (Gari: «el tamaño de las letras es más chico …
+   si lo comparo con Claude»): 16 px am Desktop, 17 px auf dem Telefon, wie die Textgröße von iOS. */
 body[data-section="assistant"] .message{
   color:#252930;
-  font-size:14px;
+  font-size:16px;
   line-height:1.55;
   letter-spacing:-.004em;
 }
@@ -298,4 +299,10 @@ body[data-section="assistant"].desk-enabled .desk-panel :is(button,input,select,
   body[data-section="work"] #workScreen .work-bucket{
     border-color:#8a909b;
   }
+}
+
+/* Telefon und schmale Fenster: Chat und Eingabefeld in 17 px (05.12.2026). */
+@media (max-width:949px){
+  body[data-section="assistant"] .message{font-size:17px;line-height:1.5}
+  body[data-section="assistant"] #chatInput{font-size:17px}
 }
