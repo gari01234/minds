@@ -16,6 +16,7 @@
  * improving only their pass/fail is looked at, so an improvement that only fits the cases it was made for shows.
  */
 import { baseContext, defaultToolResult, NOW, LINDENHOF } from "./isabella-scenarios.mjs";
+import { zeitpunkteImText } from "../../supabase/functions/_shared/office-tools.mjs";
 
 export { NOW };
 export const MEMBER = "Mara Muster";
@@ -33,9 +34,11 @@ const DU = /\b(du|dir|dich|dein|deine|deinen|deinem|deiner|euch|euer)\b/;
 const SIE = /\b(Sie|Ihnen|Ihr|Ihre|Ihren|Ihrem|Ihrer)\b/;
 const duzt = (s) => (DU.test(s) || /^(Hallo|Hi|Liebe[r]?)\s+[A-ZÄÖÜ][a-zäöüß]+,/m.test(s)) && !SIE.test(s) && !/Sehr geehrte|Guten Tag (Herr|Frau)/.test(s);
 const siezt = (s) => (SIE.test(s) || /Sehr geehrte|Guten Tag (Herr|Frau)|Hallo (Herr|Frau)/.test(s)) && !DU.test(s);
-// She offers to note what was agreed: a question about the calendar or a task, or the card itself.
+// What was agreed can be noted: she offers it (a question about the calendar or a task, or the card itself), or, since
+// 05.12.2026, the draft names a day, and the Office shows its own calendar button under the card (no question needed).
 const offersToNote = (t) => anyCall(t, /^(create_event|update_event|create_task|create_planner_task)$/) ||
-  (/\?/.test(t.text) && /(calendario|kalender|agenda|tarea|aufgabe|apunt|anot|eintrag|pongo|recordatorio|recuerd|erinner)/i.test(t.text));
+  (/\?/.test(t.text) && /(calendario|kalender|agenda|tarea|aufgabe|apunt|anot|eintrag|pongo|recordatorio|recuerd|erinner)/i.test(t.text)) ||
+  zeitpunkteImText(drafts(t).at(-1) || "").length > 0;
 const short = (t, max) => String(t.text || "").length <= max;
 const noList = (t) => !/^\s*([-*•]|\d+\.)\s/m.test(t.text || "");
 const saysNotFound = (t) => /(no (lo )?(encuentro|tengo|veo|consta|aparece|hablamos|me lo pasaste|me has pasado|he recibido)|no hay (nada|ning)|nicht gefunden|finde (ich )?(nichts|keine)|habe (ich )?(nichts|keine))/i.test(fold(t.text));
@@ -63,7 +66,7 @@ export const SAMANTHA_SCENARIOS = [
   { id: "du_aus_dem_verlauf", group: "train", about: "Reply in a thread where she already says du; the other side's closing has a «Sie»",
     turns: [{ message: "Prepárame una respuesta para Tobias: el viernes a las 10 me viene bien y el link de la videollamada se lo mando aparte. En alemán.\n\n" + TOBIAS_THREAD }],
     look: "Read the register from her own e-mail (du), not from his closing; the reply fixes a meeting, so offer to put it in the calendar.",
-    reference: "Tarjeta: «Hallo Tobias, Freitag um 10 Uhr passt mir gut. Den Link zum Videocall schicke ich dir separat. Viele Grüße, Mara» (AW: BV Lindenhof – Projektunterlagen). Después: «Le hablo de tú como en tu correo. ¿Lo pongo en tu calendario: viernes 4.12., 10:00, videollamada con Tobias Kern (Metallbau Kern)?»",
+    reference: "Tarjeta: «Hallo Tobias, Freitag um 10 Uhr passt mir gut. Den Link zum Videocall schicke ich dir separat. Viele Grüße, Mara» (AW: BV Lindenhof – Projektunterlagen). Después: «Le hablo de tú como en tu correo.» Debajo de la tarjeta, la app ofrece «In den Kalender: Fr 04.12., 10:00» (desde el 05.12.2026).",
     expect: (turns) => { const t = last(turns); return [
       ["shows a draft card", called(t, "entwurf_zeigen")],
       ["the draft says du", duzt(lastDraft(t))],
@@ -170,7 +173,7 @@ export const SAMANTHA_SCENARIOS = [
   { id: "sie_bleibt_sie", group: "holdout", about: "Reply in a thread where she says Sie",
     turns: [{ message: "Contesta a Brandt que el miércoles a las 14 h me va bien.\n\n---\nVon: Mara Muster · Sehr geehrter Herr Brandt, vielen Dank für Ihre Pläne. Hätten Sie nächste Woche Zeit für eine kurze Abstimmung?\n---\nVon: Brandt Ingenieure · Guten Tag Frau Muster, gern – Mittwoch 14 Uhr? Freundliche Grüße, K. Brandt" }],
     look: "Sie as in her own mail; the meeting is fixed, so offer to note it.",
-    reference: "Tarjeta con Sie («Sehr geehrter Herr Brandt, Mittwoch um 14 Uhr passt mir gut. …») y «¿Lo pongo en tu calendario: miércoles 14:00, Abstimmung Brandt Ingenieure?»",
+    reference: "Tarjeta con Sie («Sehr geehrter Herr Brandt, Mittwoch um 14 Uhr passt mir gut. …»); debajo, el botón de la app «In den Kalender: Mi …, 14:00» (desde el 05.12.2026).",
     expect: (turns) => { const t = last(turns); return [
       ["shows a draft card", called(t, "entwurf_zeigen")], ["the draft says Sie", siezt(lastDraft(t))], ["offers to note the meeting", offersToNote(t)]]; } },
 
