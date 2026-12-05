@@ -17,3 +17,6 @@ En el mismo chat, el seguimiento después de una cita con un fabricante pregunt�
 
 ## Pruebas
 `tests/office-entwurf.test.mjs` (trato, corrección, pregunta final, sin «solo una o dos frases») y `tests/presencia-como-sam.test.mjs` (tema de la reunión).
+
+## Idioma del comentario (05.12.2026)
+El banco de Samantha mostró que, tras la tarjeta, a veces comentaba en alemán aunque la persona le escribía en español: «in der Sprache der Person» se leía como el idioma del destinatario. La nota tras la tarjeta, la descripción de `entwurf_zeigen` y el párrafo `OFFICE · ENTWÜRFE` dicen ahora «el idioma en que la persona te escribe (no el del destinatario)». Gari, 05.12.: «Sí».
