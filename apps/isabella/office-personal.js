@@ -295,6 +295,7 @@ async function setPresence(enabled){
   if(error)throw error;
   return (await readOwnerPreference(id)).curiosityEnabled===enabled;
 }
+const SEITEN_ART=Object.freeze({gari:'über dich',isabella:'über sich',person:'Person',topic:'Thema',relationship:'Beziehung'});
 async function ownerMemories(id){
   const [memories,claims,entities]=await Promise.all([
     sb.from('isabella_memories').select('id,content,client_key,created_at')
@@ -308,7 +309,8 @@ async function ownerMemories(id){
   return [
     ...(memories.data||[]).map(x=>({kind:'memory',id:x.id,label:x.content})),
     ...(claims.data||[]).map(x=>({kind:'claim',id:x.id,label:x.claim})),
-    ...(entities.data||[]).filter(x=>x.metadata?.page).map(x=>({kind:'entity',id:x.id,label:x.name}))
+    ...(entities.data||[]).filter(x=>x.metadata?.page).map(x=>({kind:'entity',id:x.id,label:x.name,
+      art:String(x.entity_type||''),seite:String(x.metadata.page)}))
   ].filter(x=>x.id&&x.label);
 }
 async function forget(kind,id){
@@ -378,7 +380,13 @@ async function openPanel(){
     if(!items.length)body.appendChild(t('p','Noch keine gespeicherten Einträge.'));
     for(const item of items){
       const line=t('div',null,'office-personal-memory-row');
-      line.appendChild(t('span',String(item.label).slice(0,1000)));
+      if(item.seite){
+        // Eine Seite je Person oder Thema (Gari, 06.12.2026: «solo aparecen nombres y no el contexto»): der Name öffnet
+        // die Seite, wie der Assistent sie geschrieben hat; die Art sagt, wovon sie handelt.
+        const seite=t('details',null,'office-personal-seite'),kopf=t('summary',String(item.label).slice(0,200));
+        if(SEITEN_ART[item.art])kopf.append(' ',t('span',SEITEN_ART[item.art],'office-personal-seite-art'));
+        seite.append(kopf,t('p',item.seite.slice(0,4000),'office-personal-seite-text'));line.appendChild(seite);
+      }else line.appendChild(t('span',String(item.label).slice(0,1000)));
       const del=t('button','Vergessen','secondary');del.type='button';
       del.setAttribute('aria-label','Persönlichen Eintrag vergessen');
       del.addEventListener('click',async()=>{
