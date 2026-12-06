@@ -57,7 +57,34 @@ async function saveAssistantName(next){
   },{onConflict:'user_id,preference_key'});
   if(error)throw error;
   identity=value;try{localStorage.setItem(CACHE,JSON.stringify(identity))}catch{}
-  applyName();return assistantName();
+  applyName();await alignPageNames(id).catch(()=>0);return assistantName();
+}
+// Die Seite über den Assistenten und die über euch beide tragen seinen Namen; ändert er sich, ändern sie sich mit
+// (Gari, 06.12.2026: «sí», sie sollen sich von selbst umbenennen). Der alte Name ist der der Seite über ihn; nur die
+// jüngste Seite jeder Art (die nächtliche Pflege findet sie nach der Art, nicht nach dem Namen).
+const normalizeName=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+async function alignPageNames(id){
+  const next=assistantName();
+  const {data,error}=await sb.from('isabella_entities').select('id,entity_type,name,metadata').eq('user_id',id)
+    .in('entity_type',['isabella','relationship']).order('updated_at',{ascending:false}).limit(20);
+  if(error||!data?.length)return 0;
+  const latest=type=>data.find(e=>e.entity_type===type&&!e.metadata?.forgotten_at);
+  const self=latest('isabella'),pair=latest('relationship');
+  const old=String(self?.name||'').trim();
+  if(!old||old===next)return 0;
+  const esc=v=>v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const word=new RegExp('(^|[^\\p{L}\\p{N}])'+esc(old)+'(?![\\p{L}\\p{N}])','gu');
+  // «Edgar y Agnes», aber «Gari e Isabella»: das spanische «y» wird vor einem i-Laut zu «e».
+  const conj=/^h?i(?![aeiouáéíóú])/iu.test(next)?'e':'y';
+  const pairName=name=>name.replace(word,(m,before)=>before+next)
+    .replace(new RegExp('(^|\\s)(?:y|e)(\\s+)(?='+esc(next)+'(?![\\p{L}\\p{N}]))','u'),(m,a,b)=>a+conj+b);
+  let renamed=0;
+  for(const [entry,name] of [[self,next],[pair,pair?pairName(String(pair.name)):'']]){
+    if(!entry||!name||name===entry.name)continue;
+    const r=await sb.from('isabella_entities').update({name,normalized_name:normalizeName(name)}).eq('id',entry.id).eq('user_id',id);
+    if(!r.error)renamed++;
+  }
+  return renamed;
 }
 const t=(tag,label='',className='')=>{
   const e=document.createElement(tag);if(label)e.textContent=String(label);
@@ -195,6 +222,8 @@ function historyText(entry){
   const parts=[...added.map(r=>'+ «'+r+'»'),...removed.map(r=>'− «'+r+'»')];
   return (parts.length?parts.join(' '):'Reihenfolge geändert').slice(0,600);
 }
+// Höhe nach dem Inhalt (Rand eingerechnet), damit die ganze Regel zu sehen ist.
+function growBox(box){if(!box?.isConnected)return;box.style.height='auto';box.style.height=(box.scrollHeight+box.offsetHeight-box.clientHeight)+'px'}
 async function renderArbeitsweise(box,id){
   box.replaceChildren(t('p','Lade die Arbeitsweise …'));
   const [rules,history,list,me]=await Promise.all([
@@ -207,18 +236,26 @@ async function renderArbeitsweise(box,id){
   box.appendChild(t('p',assistantText('So arbeitet {wer} für dich: im Chat, in der Morgennachricht, in Live und in den Routinen, auf allen Geräten. Ändern kannst du es hier oder im Chat («ab jetzt …»).')));
   const form=t('form',null,'office-personal-rules');
   const rows=[];
+  // Ganze Regeln lesen (Gari, 06.12.2026: «un box grande en el que pueda leer todo el texto»): Felder, die mit dem Text
+  // wachsen. Enter fügt keine Zeile ein (eine Regel ist ein Satz); im neuen Feld fügt Enter die Regel hinzu.
+  const ruleBox=(value,label,onEnter)=>{
+    const box=t('textarea');box.rows=1;box.maxLength=RULE_MAX;box.value=value;box.setAttribute('aria-label',label);
+    box.addEventListener('input',()=>growBox(box));
+    box.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();onEnter?.()}});
+    return box;
+  };
   const addRow=value=>{
     const row=t('div',null,'office-personal-memory-row');
-    const input=t('input');input.type='text';input.maxLength=RULE_MAX;input.value=value;input.setAttribute('aria-label','Regel');
+    const input=ruleBox(value,'Regel');
     const del=t('button','Entfernen','secondary');del.type='button';
     del.addEventListener('click',()=>{row.remove();rows.splice(rows.indexOf(input),1)});
     row.append(input,del);form.insertBefore(row,adder);rows.push(input);
   };
   const adder=t('div',null,'office-personal-memory-row');
-  const fresh=t('input');fresh.type='text';fresh.maxLength=RULE_MAX;fresh.placeholder='Neue Regel, z. B. «Morgens zuerst die Termine, dann die Fristen.»';
-  fresh.setAttribute('aria-label','Neue Regel');
+  const addFresh=()=>{const v=fresh.value.trim();if(v){addRow(v);fresh.value='';growBox(fresh);requestAnimationFrame(()=>rows.forEach(growBox))}};
+  const fresh=ruleBox('','Neue Regel',addFresh);fresh.placeholder='Neue Regel, z. B. «Morgens zuerst die Termine, dann die Fristen.»';
   const add=t('button','Hinzufügen','secondary');add.type='button';
-  add.addEventListener('click',()=>{const v=fresh.value.trim();if(v){addRow(v);fresh.value=''}});
+  add.addEventListener('click',addFresh);
   adder.append(fresh,add);form.appendChild(adder);
   if(!rules.length)form.insertBefore(t('p','Noch keine Regeln. Sag im Chat zum Beispiel: «Ab jetzt in der Morgennachricht zuerst die Termine.»'),adder);
   rules.forEach(addRow);
@@ -232,6 +269,7 @@ async function renderArbeitsweise(box,id){
     finally{save.disabled=false}
   });
   box.appendChild(form);
+  requestAnimationFrame(()=>form.querySelectorAll('textarea').forEach(growBox));
   if(history.length){
     box.appendChild(t('h4','Verlauf'));
     for(const entry of history)box.appendChild(t('p',shortDate(entry.created_at)+' · '+(HISTORY_SOURCE[entry.quelle]||entry.quelle)+': '+historyText(entry),'small'));
@@ -296,6 +334,28 @@ async function setPresence(enabled){
   return (await readOwnerPreference(id)).curiosityEnabled===enabled;
 }
 const SEITEN_ART=Object.freeze({gari:'über dich',isabella:'über sich',person:'Person',topic:'Thema',relationship:'Beziehung'});
+// Eine Seite aus der nächtlichen Pflege ist ein Objekt: Zusammenfassung und Punkte mit Datum und Stand
+// (isabella-dream.mjs); ältere Seiten können reiner Text sein. Bisher stand hier «[object Object]» (Gari, 06.12.2026).
+const FAKT_STAND=Object.freeze({reemplazado:'überholt',conflicto:'widersprüchlich',incierto:'unsicher'});
+const isoDay=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v).split('-').reverse().join('.'):'';
+function pageNodes(page){
+  if(typeof page==='string')return [t('p',page.slice(0,4000),'office-personal-seite-text')];
+  const out=[],resumen=String(page?.resumen||'').trim();
+  if(resumen)out.push(t('p',resumen.slice(0,1200),'office-personal-seite-text'));
+  const hechos=(Array.isArray(page?.hechos)?page.hechos:[]).filter(h=>String(h?.texto||'').trim()).slice(0,40);
+  if(hechos.length){
+    const list=t('ul',null,'office-personal-seite-punkte');
+    for(const h of hechos){
+      const item=t('li',String(h.texto).trim().slice(0,500));
+      const meta=[isoDay(h.fecha),FAKT_STAND[h.estado]||''].filter(Boolean).join(' · ');
+      if(meta)item.append(' ',t('span',meta,'office-personal-seite-meta'));
+      if(h.estado==='reemplazado')item.classList.add('ist-ueberholt');
+      list.appendChild(item);
+    }
+    out.push(list);
+  }
+  return out.length?out:[t('p','Noch kein Text.','office-personal-seite-text')];
+}
 async function ownerMemories(id){
   const [memories,claims,entities]=await Promise.all([
     sb.from('isabella_memories').select('id,content,client_key,created_at')
@@ -310,7 +370,7 @@ async function ownerMemories(id){
     ...(memories.data||[]).map(x=>({kind:'memory',id:x.id,label:x.content})),
     ...(claims.data||[]).map(x=>({kind:'claim',id:x.id,label:x.claim})),
     ...(entities.data||[]).filter(x=>x.metadata?.page).map(x=>({kind:'entity',id:x.id,label:x.name,
-      art:String(x.entity_type||''),seite:String(x.metadata.page)}))
+      art:String(x.entity_type||''),seite:x.metadata.page}))
   ].filter(x=>x.id&&x.label);
 }
 async function forget(kind,id){
@@ -332,6 +392,7 @@ async function openPanel(){
     const id=await activeOwner();
     if(!id)throw new Error('Bitte im Office anmelden.');
     if(ownerId!==id)ownerId=id;
+    await alignPageNames(id).catch(()=>0);
     const [value,items]=await Promise.all([readOwnerPreference(id),ownerMemories(id)]);
     if(seq!==serial||await activeOwner()!==id)return;
     body.replaceChildren();
@@ -385,7 +446,7 @@ async function openPanel(){
         // die Seite, wie der Assistent sie geschrieben hat; die Art sagt, wovon sie handelt.
         const seite=t('details',null,'office-personal-seite'),kopf=t('summary',String(item.label).slice(0,200));
         if(SEITEN_ART[item.art])kopf.append(' ',t('span',SEITEN_ART[item.art],'office-personal-seite-art'));
-        seite.append(kopf,t('p',item.seite.slice(0,4000),'office-personal-seite-text'));line.appendChild(seite);
+        seite.append(kopf,...pageNodes(item.seite));line.appendChild(seite);
       }else line.appendChild(t('span',String(item.label).slice(0,1000)));
       const del=t('button','Vergessen','secondary');del.type='button';
       del.setAttribute('aria-label','Persönlichen Eintrag vergessen');
