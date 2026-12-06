@@ -55,6 +55,45 @@ const minuteIn=(date,tz)=>{
 };
 export const isWorkday=(date=new Date(),tz=TZ)=>!['Sat','Sun'].includes(new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'short'}).format(date));
 
+// Kontaktzeiten je Person (Gari, 06.12.2026): wann und wie oft der Assistent von sich aus schreibt, im Office von jeder
+// Person änderbar («Wann»: Tage und Uhrzeiten; «Wie oft»: selten, normal, öfter), auch im Chat («ab jetzt nur
+// vormittags»). Ohne eigene Wahl gilt der Rhythmus des Profils; der Standard des Office ergibt genau ihn (werktags
+// 7:30–19:00, Morgengruß 7:45–9:30 und bis zu zwei weitere). Sie stehen in isabella_preferences ('assistant',
+// value.kontaktzeiten); im Office gesetzt über office_assistent_kontaktzeiten_setzen, das genauso prüft.
+export const KONTAKT_STANDARD=Object.freeze({tage:Object.freeze([1,2,3,4,5]),von:'07:30',bis:'19:00',wie_oft:'normal'});
+// selten: nur der Morgengruß; normal: dazu bis zu zwei; öfter: dazu bis zu vier. calls: Prüfungen des Modells am Tag.
+export const KONTAKT_WIE_OFT=Object.freeze({selten:Object.freeze({own:0,calls:1}),normal:Object.freeze({own:2,calls:5}),
+  oefter:Object.freeze({own:4,calls:8})});
+const hhmm=v=>{const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v||''));return m?Number(m[1])*60+Number(m[2]):null};
+/** The member's contact times in a stored preference value, cleaned like the database, or null (then the profile's
+ * rhythm). Days 1 = Monday … 7 = Sunday; 05:00–22:00, at least an hour. Pure. */
+export function kontaktzeitenFromValue(value){
+  const k=value&&typeof value==='object'&&!Array.isArray(value)?value.kontaktzeiten:null;
+  if(!k||typeof k!=='object'||Array.isArray(k))return null;
+  const tage=[...new Set((Array.isArray(k.tage)?k.tage:[]).filter(d=>Number.isInteger(d)&&d>=1&&d<=7))].sort((a,b)=>a-b);
+  const von=hhmm(k.von),bis=hhmm(k.bis);
+  if(!tage.length||von===null||bis===null||von<5*60||bis>22*60||bis-von<60||!Object.hasOwn(KONTAKT_WIE_OFT,k.wie_oft))return null;
+  return {tage,von:k.von,bis:k.bis,wie_oft:k.wie_oft};
+}
+/** The profile's rhythm adapted to the member's contact times; only profiles with a morning greeting (Office), Window
+ * keeps Isabella's. The windows move with the hours: morning 15 to 120 minutes after «von», the eve and the end of the
+ * day in the last four hours before «bis». Pure. */
+export function personalRhythm(base,kontakt){
+  if(!kontakt||!base||!base.morning)return base;
+  const von=hhmm(kontakt.von),bis=hhmm(kontakt.bis),oft=KONTAKT_WIE_OFT[kontakt.wie_oft];
+  const at=m=>Math.max(von,Math.min(bis,m));
+  return Object.freeze({...base,first:von,last:bis,promisedFirst:von,promisedLast:bis,workdaysOnly:false,
+    days:Object.freeze([...kontakt.tage]),morning:Object.freeze([at(von+15),at(von+120)]),ownPerDay:oft.own,callsPerDay:oft.calls,
+    vispera:Object.freeze([at(bis-240),at(bis-120)]),cierre:Object.freeze([at(bis-120),bis])});
+}
+const ISO_WEEKDAY=Object.freeze({Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7});
+/** May she write on this day? The member's days when set, otherwise the profile's (workdays only, or every day). Pure. */
+export function dayAllowed(rhythm,date=new Date(),tz=TZ){
+  if(Array.isArray(rhythm&&rhythm.days))return rhythm.days.includes(ISO_WEEKDAY[new Intl.DateTimeFormat('en-GB',{timeZone:tz,weekday:'short'}).format(date)]);
+  return !(rhythm&&rhythm.workdaysOnly)||isWorkday(date,tz);
+}
+const dayReason=rhythm=>Array.isArray(rhythm&&rhythm.days)?'no_contact_day':'weekend';
+
 export function trustedPresenceWorkflow(c){
   return !!c&&c.repository===PRESENCE_REPOSITORY&&c.repository_id==='1387794687'&&c.ref==='refs/heads/main'&&
     c.workflow_ref===PRESENCE_REPOSITORY+'/.github/workflows/isabella-presence.yml@refs/heads/main'&&
@@ -74,7 +113,7 @@ const minutesSince=(iso,now)=>iso?(now.getTime()-Date.parse(iso))/60000:Infinity
  * (a little wider), an active conversation and her last message, but not the day's own message. */
 export function presenceGate({now=new Date(),tz=TZ,enabled=true,sentToday=false,lastUserAt=null,lastAnyAt=null,hasMaterial=true,state={},promised=false,rhythm=PRESENCE_RHYTHM.window}={}){
   if(!enabled)return {go:false,reason:'turned_off'};
-  if(rhythm.workdaysOnly&&!isWorkday(now,tz))return {go:false,reason:'weekend'};
+  if(!dayAllowed(rhythm,now,tz))return {go:false,reason:dayReason(rhythm)};
   if(sentToday&&!promised)return {go:false,reason:'already_wrote_today'};
   const m=minuteIn(now,tz);
   const [first,last]=promised?[rhythm.promisedFirst,rhythm.promisedLast]:[rhythm.first,rhythm.last];
@@ -99,7 +138,7 @@ export function presenceGate({now=new Date(),tz=TZ,enabled=true,sentToday=false,
 export function morningGate({now=new Date(),tz=TZ,enabled=true,rhythm=PRESENCE_RHYTHM.window,sentMorning=false,lastUserAt=null,state={}}={}){
   if(!rhythm.morning)return {go:false,reason:'no_morning'};
   if(!enabled)return {go:false,reason:'turned_off'};
-  if(!isWorkday(now,tz))return {go:false,reason:'weekend'};
+  if(!dayAllowed(rhythm,now,tz))return {go:false,reason:dayReason(rhythm)};
   const m=minuteIn(now,tz);
   if(m<rhythm.morning[0]||m>=rhythm.morning[1])return {go:false,reason:'outside_hours'};
   if(sentMorning)return {go:false,reason:'already_greeted'};
@@ -200,7 +239,7 @@ const prefValue=(rowsList)=>rowsList[0]&&rowsList[0].value&&typeof rowsList[0].v
 /** What she knows at this moment, small: recent conversation, threads, core pages, agenda, Work radar. */
 export async function collectPresence(sb,userId,{now=new Date(),tz=TZ,profile='window',owner=null}={}){
   const p=typeof profile==='string'?resolveAssistantProfile(profile):profile;
-  const rhythm=presenceRhythm(p);
+  const baseRhythm=presenceRhythm(p);
   const person=p.multi_user?profileFirstName(owner):p.owner_name;
   if(!person)throw new TypeError('office_owner_name_required');
   const today=localDay(now,tz);
@@ -230,6 +269,8 @@ export async function collectPresence(sb,userId,{now=new Date(),tz=TZ,profile='w
   ]);
   const assistant=await profileAssistantForUser(sb,userId,p);
   const value=prefValue(prefs),seenValue=prefValue(seen),stateValue=prefValue(state);
+  // Wann und wie oft, wie die Person es gewählt hat (Kontaktzeiten), sonst der Rhythmus des Profils.
+  const rhythm=personalRhythm(baseRhythm,kontaktzeitenFromValue(value));
   const sent=past.slice(0,PRESENCE_LIMITS.pastProactive);
   const ownToday=past.filter(x=>x.client_key===presenceKey(today)||String(x.client_key||'').startsWith(presenceKey(today)+':')).length;
   const projectName=new Map((projects||[]).map(x=>[x.id,x.name]));

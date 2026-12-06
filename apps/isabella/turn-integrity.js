@@ -102,6 +102,8 @@
     // 29.11.2026: her way of working and wishes that need new code.
     if(p.kind==='assistant_preferences')return 'Vorschlag: Arbeitsweise ändern · Bestätigung ausstehend.';
     if(p.kind==='wunsch')return 'Vorschlag: Wunsch «'+String(p.wunsch||'').trim().slice(0,160)+'» notieren · Bestätigung ausstehend.';
+    // 06.12.2026: when and how often the assistant writes on its own.
+    if(p.kind==='kontaktzeiten')return 'Vorschlag: Kontaktzeiten ändern · Bestätigung ausstehend.';
     // 29.11.2026: Anfragen, a request to a colleague or the answer to one.
     if(p.kind==='anfrage')return 'Vorschlag: Anfrage «'+String(p.titel||'').trim().slice(0,120)+'» an '+String(p.an||'eine Kollegin').slice(0,60)+' · Bestätigung ausstehend.';
     if(p.kind==='anfrage_antwort')return 'Vorschlag: Antwort auf «'+String(p.titel||'').trim().slice(0,120)+'» · Bestätigung ausstehend.';

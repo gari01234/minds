@@ -26,7 +26,7 @@ const DB={office_projects:PROJECTS,
   office_members:[{user_id:'u1',display_name:'Edgar Martínez',is_active:true},{user_id:'u2',display_name:'Antonia Beispiel',is_active:true},{user_id:'u3',display_name:'Yvonne Muster',is_active:true}]};
 
 test('the tool exists only as an Office tool, always as a card, and the rules say so',()=>{
-  assert.deepEqual(OFFICE_TOOLS.map(t=>t.name),['create_planner_task','save_to_desktop','read_project_changes','note_wish','propose_list_rows','send_anfrage','answer_anfrage','share_to_wissen','read_project_list','frist_passt_so','entwurf_zeigen']);
+  assert.deepEqual(OFFICE_TOOLS.map(t=>t.name),['create_planner_task','save_to_desktop','read_project_changes','note_wish','propose_list_rows','send_anfrage','answer_anfrage','share_to_wissen','read_project_list','frist_passt_so','entwurf_zeigen','propose_contact_schedule']);
   assert.ok(OFFICE_TOOL_NAMES.has('create_planner_task'));
   assert.deepEqual(OFFICE_TOOLS[0].parameters.required,['project','title']);
   assert.match(OFFICE_TOOL_RULES,/Siempre es una propuesta que la persona confirma/);
