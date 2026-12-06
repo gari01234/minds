@@ -348,8 +348,9 @@ function kontaktText(k){
   const oft=(KONTAKT_WIE_OFT.find(([v])=>v===k?.wie_oft)||[])[1]||'';
   return teile.join(', ')+', '+uhr(k?.von)+'–'+uhr(k?.bis)+(oft?', '+oft.toLowerCase():'');
 }
+// Auch aus dem Chat (Karte «Kontaktzeiten ändern»), ohne offenes Panel: wie setRules nur die angemeldete Person.
 async function saveKontaktzeiten(k){
-  await assertOwner();
+  await currentOwner();
   const {data,error}=await sb.rpc('office_assistent_kontaktzeiten_setzen',{p_kontaktzeiten:k??null});
   if(error)throw error;
   if(!data||!data.kontaktzeiten)throw new Error('Speicherung nicht bestätigt');

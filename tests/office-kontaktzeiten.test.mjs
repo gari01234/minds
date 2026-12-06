@@ -88,6 +88,8 @@ test('panel: «Wann» and «Wie oft» instead of the fixed sentence; saved at on
   assert.match(p,/const KONTAKT_TAGE=Object\.freeze\(\['Mo','Di','Mi','Do','Fr','Sa','So'\]\);/);
   assert.match(p,/\['selten','Selten','höchstens eine Nachricht am Tag, am Morgen'\]/);
   assert.match(p,/saveKontaktzeiten,kontaktText,/);
+  // Saved from the chat card too, without the panel open: the signed-in member, like setRules.
+  assert.match(p,/async function saveKontaktzeiten\(k\)\{\n  await currentOwner\(\);/);
   // The same reading as the engine: invalid stored times show the standard.
   const code=p.slice(p.indexOf('const KONTAKT_STANDARD='),p.indexOf('async function saveKontaktzeiten('));
   const api=new Function(code+';return {kontaktzeitenAus,kontaktText};')();
