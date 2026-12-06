@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,ENTWURF_GEZEIGT,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,ENTWURF_GEZEIGT,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,contactScheduleProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -465,6 +465,7 @@ function proposalFromTool(name: string, a: any) {
   if (name === "create_planner_task") return plannerProposal(a);
   if (name === "save_to_desktop") return desktopProposal(a);
   if (name === "note_wish") return wishProposal(a);
+  if (name === "propose_contact_schedule") return contactScheduleProposal(a);
   if (name === "propose_list_rows") return listProposal(a);
   // Anfragen (29.11.2026): ask a colleague through her assistant, or answer one; both are cards the member confirms.
   if (name === "send_anfrage") return anfrageProposal(a);
@@ -2438,7 +2439,7 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
   create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm",propose_list_rows:"confirm",
-  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow"
+  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow",propose_contact_schedule:"confirm"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 

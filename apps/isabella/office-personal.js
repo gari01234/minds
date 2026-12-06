@@ -321,6 +321,89 @@ async function renderArbeitsweise(box,id){
     }
   }
 }
+// ---------- Kontaktzeiten (Gari, 06.12.2026) ----------
+// Wann und wie oft der Assistent von sich aus schreibt: «Wann» (Tage, von–bis) und «Wie oft» (selten, normal, öfter),
+// auch im Chat änderbar («ab jetzt nur vormittags»). Ohne eigene Wahl der Standard des Office, wie bisher. Gespeichert
+// sofort beim Ändern, wie der Schalter darüber, über office_assistent_kontaktzeiten_setzen (prüft wie der Motor,
+// isabella-presence.mjs); null stellt den Standard wieder her.
+const KONTAKT_STANDARD=Object.freeze({tage:Object.freeze([1,2,3,4,5]),von:'07:30',bis:'19:00',wie_oft:'normal'});
+const KONTAKT_TAGE=Object.freeze(['Mo','Di','Mi','Do','Fr','Sa','So']);
+const KONTAKT_WIE_OFT=Object.freeze([['selten','Selten','höchstens eine Nachricht am Tag, am Morgen'],
+  ['normal','Normal','bis zu drei am Tag'],['oefter','Öfter','bis zu fünf am Tag']]);
+const kontaktMinuten=v=>{const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v||''));return m?Number(m[1])*60+Number(m[2]):null};
+function kontaktzeitenAus(value){
+  const k=value?.kontaktzeiten,standard=()=>({...KONTAKT_STANDARD,tage:[...KONTAKT_STANDARD.tage]});
+  if(!k||typeof k!=='object'||Array.isArray(k))return standard();
+  const tage=[...new Set((Array.isArray(k.tage)?k.tage:[]).filter(d=>Number.isInteger(d)&&d>=1&&d<=7))].sort((a,b)=>a-b);
+  const von=kontaktMinuten(k.von),bis=kontaktMinuten(k.bis);
+  if(!tage.length||von===null||bis===null||von<300||bis>1320||bis-von<60||!KONTAKT_WIE_OFT.some(([v])=>v===k.wie_oft))return standard();
+  return {tage,von:k.von,bis:k.bis,wie_oft:k.wie_oft};
+}
+// «Mo–Fr, 7:30–19:00, normal»: Tage als Bereiche, Zeiten ohne führende Null.
+function kontaktText(k){
+  const tage=[...(k?.tage||[])].sort((a,b)=>a-b),teile=[];
+  for(let i=0;i<tage.length;){let j=i;while(j+1<tage.length&&tage[j+1]===tage[j]+1)j++;
+    teile.push(j-i>=2?KONTAKT_TAGE[tage[i]-1]+'–'+KONTAKT_TAGE[tage[j]-1]:tage.slice(i,j+1).map(d=>KONTAKT_TAGE[d-1]).join(', '));i=j+1}
+  const uhr=v=>String(v||'').replace(/^0(\d)/,'$1');
+  const oft=(KONTAKT_WIE_OFT.find(([v])=>v===k?.wie_oft)||[])[1]||'';
+  return teile.join(', ')+', '+uhr(k?.von)+'–'+uhr(k?.bis)+(oft?', '+oft.toLowerCase():'');
+}
+// Auch aus dem Chat (Karte «Kontaktzeiten ändern»), ohne offenes Panel: wie setRules nur die angemeldete Person.
+async function saveKontaktzeiten(k){
+  await currentOwner();
+  const {data,error}=await sb.rpc('office_assistent_kontaktzeiten_setzen',{p_kontaktzeiten:k??null});
+  if(error)throw error;
+  if(!data||!data.kontaktzeiten)throw new Error('Speicherung nicht bestätigt');
+  return data;
+}
+function renderKontaktzeiten(body,value,enabled){
+  let jetzt=kontaktzeitenAus(value),uhr=0;
+  const box=t('fieldset',null,'office-personal-kontakt');box.disabled=!enabled;
+  box.appendChild(t('legend','Wann'));
+  const tage=t('div',null,'office-personal-kontakt-tage');
+  const tagKnoepfe=KONTAKT_TAGE.map((name,i)=>{const b=t('button',name);b.type='button';b.dataset.tag=String(i+1);tage.appendChild(b);return b});
+  box.appendChild(tage);
+  const zeit=t('div',null,'office-personal-kontakt-zeit');
+  const uhrFeld=(label)=>{const f=t('input');f.type='time';f.min='05:00';f.max='22:00';f.step='900';f.setAttribute('aria-label',label);return f};
+  const von=uhrFeld('Von'),bis=uhrFeld('Bis');
+  zeit.append(t('span','von'),von,t('span','bis'),bis);box.appendChild(zeit);
+  box.appendChild(t('p','Wie oft','office-personal-kontakt-titel'));
+  const oft=t('div',null,'office-personal-kontakt-oft');oft.setAttribute('role','radiogroup');oft.setAttribute('aria-label','Wie oft');
+  const radios=KONTAKT_WIE_OFT.map(([wert,name,erklaerung])=>{
+    const zeile=t('label'),r=t('input');r.type='radio';r.name='office-kontakt-wie-oft';r.value=wert;
+    zeile.append(r,t('span',name),t('small',erklaerung));oft.appendChild(zeile);return r;
+  });
+  box.appendChild(oft);
+  const fuss=t('div',null,'office-personal-kontakt-fuss');
+  const status=t('p','','office-personal-kontakt-status');status.setAttribute('role','status');
+  const standard=t('button','Standard','secondary');standard.type='button';
+  fuss.append(status,standard);box.appendChild(fuss);
+  box.appendChild(t('p',assistantText('Ändern kannst du es auch im Chat, etwa «ab jetzt nur vormittags». Was {wer} dir zugesagt hat («ich melde mich um 15 Uhr»), kommt dazu, aber nur in dieser Zeit.'),'office-personal-kontakt-hinweis'));
+  const zeigen=k=>{
+    tagKnoepfe.forEach(b=>b.setAttribute('aria-pressed',String(k.tage.includes(Number(b.dataset.tag)))));
+    von.value=k.von;bis.value=k.bis;radios.forEach(r=>{r.checked=r.value===k.wie_oft});
+    standard.hidden=JSON.stringify(k)===JSON.stringify({...KONTAKT_STANDARD,tage:[...KONTAKT_STANDARD.tage]});
+  };
+  const lesen=()=>({tage:tagKnoepfe.filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>Number(b.dataset.tag)),
+    von:von.value,bis:bis.value,wie_oft:(radios.find(r=>r.checked)||{}).value||jetzt.wie_oft});
+  const speichern=async k=>{
+    status.textContent='Speichere …';
+    try{const r=await saveKontaktzeiten(k);jetzt=kontaktzeitenAus({kontaktzeiten:r.kontaktzeiten});zeigen(jetzt);status.textContent='Gespeichert: '+kontaktText(jetzt)+'.'}
+    catch(e){zeigen(jetzt);status.textContent='Nicht gespeichert: '+String(e?.message||e)}
+  };
+  const geaendert=()=>{
+    const k=lesen(),a=kontaktMinuten(k.von),b=kontaktMinuten(k.bis);
+    if(!k.tage.length){status.textContent='Mindestens ein Tag.';return}
+    if(a===null||b===null||a<300||b>1320||b-a<60){status.textContent='«Bis» mindestens eine Stunde nach «von», zwischen 5 und 22 Uhr.';return}
+    standard.hidden=false;status.textContent='';clearTimeout(uhr);uhr=setTimeout(()=>void speichern(k),500);
+  };
+  tagKnoepfe.forEach(b=>b.addEventListener('click',()=>{b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));geaendert()}));
+  von.addEventListener('change',geaendert);bis.addEventListener('change',geaendert);
+  radios.forEach(r=>r.addEventListener('change',geaendert));
+  standard.addEventListener('click',()=>{clearTimeout(uhr);void speichern(null)});
+  zeigen(jetzt);body.appendChild(box);
+  return box;
+}
 async function setPresence(enabled){
   const id=await assertOwner();
   const value=await readOwnerPreference(id);
@@ -429,13 +512,13 @@ async function openPanel(){
     toggle.setAttribute('aria-label',assistantText('{Wer} darf mir von sich aus schreiben'));
     label.prepend(toggle);
     body.appendChild(label);
-    body.appendChild(t('p','Höchstens drei Nachrichten am Tag, werktags zwischen 7:30 und 19 Uhr.'));
+    const kontakt=renderKontaktzeiten(body,value,toggle.checked);
     toggle.addEventListener('change',async()=>{
       toggle.disabled=true;
       try{
         if(!await setPresence(toggle.checked))throw new Error('Speicherung nicht bestätigt');
       }catch(e){toggle.checked=!toggle.checked;body.appendChild(t('p','Nicht gespeichert: '+String(e?.message||e)));}
-      finally{toggle.disabled=false}
+      finally{toggle.disabled=false;kontakt.disabled=!toggle.checked}
     });
     body.appendChild(t('h3',assistantText('Was {wer} sich gemerkt hat')));
     if(!items.length)body.appendChild(t('p','Noch keine gespeicherten Einträge.'));
@@ -484,6 +567,7 @@ sb.auth.onAuthStateChange?.((_event,session)=>{
   else{void loadAssistantName();if(arbeitsweiseFor!==session.user.id)void loadArbeitsweise();}
 });
 window.TBA_OFFICE_PERSONAL=Object.freeze({openPanel,setPresence,forget,ownerMemories,activeOwner,loadAssistantName,saveAssistantName,assistantName,
+  saveKontaktzeiten,kontaktText,
   loadArbeitsweise,applyRuleProposal,undoRules,noteWish,cleanRules});
 menu();
 applyName();
