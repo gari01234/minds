@@ -11,8 +11,8 @@ import {isSimpleAgendaMutation,calendarProposalReply} from "../_shared/calendar-
 import {verifyCalendarSemanticProposal,validatedCalendarClock} from "../_shared/calendar-semantic-boundary.mjs";
 import {interactiveTurnContract,boundedScopedTurn,dialogueTurnInput,historyRole,turnOutcomeReceipt,unregisteredReviewAttempt,scopedHistoryReady} from "../_shared/turn-capability-contract.mjs";
 import {browserTurnId,canonicalBrowserOwnerRow,sameBrowserOwnerTurn} from "../_shared/browser-turn-ledger.mjs";
-import {chatTurnModel,documentModel,deepModel} from "../_shared/chat-model-routing.mjs";
-const modelEnv=()=>({OPENAI_MODEL:Deno.env.get("OPENAI_MODEL"),OPENAI_DEEP_MODEL:Deno.env.get("OPENAI_DEEP_MODEL")});
+import {chatTurnModel,documentModel,deepModel,officeTerra} from "../_shared/chat-model-routing.mjs";
+const modelEnv=()=>({OPENAI_MODEL:Deno.env.get("OPENAI_MODEL"),OPENAI_DEEP_MODEL:Deno.env.get("OPENAI_DEEP_MODEL"),OFFICE_CHAT_TERRA:Deno.env.get("OFFICE_CHAT_TERRA")});
 import {makeClarification,validStoredClarification,validContinuationToken,boundedContinuationEvidence} from "../_shared/browser-continuation.mjs";
 import {ownerAsked,directOwnerTexts,directToolHistorySafe,directCreatable,withDefaultEventDuration,authorizedDirectBatch} from "../_shared/direct-calendar-contract.mjs";
 import {leanConversationEligible,leanConversationContext,lightWorkConversationContext,LIGHT_CONVERSATION_INSTRUCTIONS,promptComponentSizes,contextFootprintSignal} from "../_shared/light-conversation-context.mjs";
@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,ENTWURF_GEZEIGT,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,contactScheduleProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,officeAnleitung,ENTWURF_GEZEIGT,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,contactScheduleProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -2439,7 +2439,7 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
   create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm",propose_list_rows:"confirm",
-  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow",propose_contact_schedule:"confirm"
+  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",office_anleitung:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow",propose_contact_schedule:"confirm"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -3076,11 +3076,15 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
   if(fastAgenda)budget={...budget,depth:"light",lexical:0,semantic:0,entities:0,claims:0,feedback:0,activity:0,indexBatch:0,rounds:2,compact:32000,reasoning:"low",maxOutput:1200};
   if(!fastAgenda&&route.complexity==="deep"&&budget.depth!=="deep")budget={...budget,depth:"deep",rounds:5,compact:180000,reasoning:"high",maxOutput:3600};
   else if(!fastAgenda&&route.complexity==="standard"&&budget.depth==="light")budget={...budget,depth:"standard",rounds:5,compact:150000,reasoning:"medium",maxOutput:2800};
+  let greetingTurn=false;
   if(ownMode){
     // One budget for a conversation: room to finish a real answer; she decides how much of it to use.
     // A bare greeting gets less deliberation and nothing else changes (same tools, same context).
     const greeting=bareGreeting(effectiveMessage)&&!attachments.length&&!context?.reply_context&&!verifiedContinuation;
-    budget={...budget,depth:"standard",rounds:6,reasoning:greeting?"low":"medium",maxOutput:currentWorkThread?6200:4800};
+    greetingTurn=greeting;
+    // Office (07.12.2026): Terra with high reasoning for every real turn (chat-model-routing.mjs, OFFICE_CHAT_TERRA).
+    const officeHigh=assistantProfile.id==="office"&&officeTerra(modelEnv());
+    budget={...budget,depth:"standard",rounds:6,reasoning:greeting?"low":(officeHigh?"high":"medium"),maxOutput:currentWorkThread?6200:4800};
   }
   const scheduleAssessment=route.schedule_assessment===true;
   const responseContinuation=route.response_continuation===true;
@@ -3093,7 +3097,7 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
     maxOutput:Math.max(budget.maxOutput,responseContinuation?6200:4400)
   };
   // Luna for everyday turns, Terra for complex turns and Work Thread work (chat-model-routing.mjs).
-  const turnModel=chatTurnModel({complexity:route.complexity,depth:budget.depth,workThread:!!currentWorkThread,background,env:modelEnv()});
+  const turnModel=chatTurnModel({complexity:route.complexity,depth:budget.depth,workThread:!!currentWorkThread,background,env:modelEnv(),profile:assistantProfile.id,greeting:greetingTurn});
   const initialSemantic=!background&&!!route.deep_memory;
   // Global conversational turns share Isabella's core (Phase 1, step 6). Work keeps its own prompt.
   // Without the router every turn of her one conversation speaks from the core, also when it names a project.
@@ -4110,6 +4114,10 @@ pregunta cuál.`;
       }else if(call.name==="read_project_list"){
         // One list or text of a project as the member can see it (RLS); the rows are colleagues' data.
         const result=await readProjectList(supabaseClient(req),args);
+        outputs.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(result)});
+      }else if(call.name==="office_anleitung"){
+        // The Office's own guides (07.12.2026): written by the office, not by colleagues, so no taint.
+        const result=await officeAnleitung(args).catch(()=>({status:"unavailable"}));
         outputs.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(result)});
       }else if(call.name==="read_contextual_autonomy"){
         const sb=supabaseClient(req);

@@ -1,0 +1,34 @@
+# Office · el asistente en Terra «alto» y con las guías del Office (07.12.2026)
+
+Gari (07.12.2026): «Súbelos de OpenAI Terra medio a alto» y «si le pregunto a Agnes qué significa la codificación que está en el Planner, me lo pueda decir, o cualquier cosa que esté dentro del Office; si le pido "ayúdame con este punto de LPH3", que lo haga, que sea tan buena como tú».
+
+## 1. Terra con razonamiento alto (solo perfil `office`)
+- `chat-model-routing.mjs`: en el perfil `office`, todo turno que no sea un saludo a secas ni trabajo de fondo va a Terra (`office_turn`). Window no cambia.
+- `isabella-chat`: en esos turnos el razonamiento es `high` (antes `medium`). El saludo a secas sigue rápido (Luna, `low`).
+- Interruptor sin deploy: secret `OFFICE_CHAT_TERRA=off` devuelve el reparto anterior (Luna para lo cotidiano). `OPENAI_DEEP_MODEL` sigue mandando sobre qué Terra se usa.
+
+## 2. `office_anleitung`: las guías del propio Office
+- Herramienta solo del Office, de lectura, sin tarjeta. Lee bajo demanda las páginas públicas del Office (GitHub Pages del repo de la oficina):
+  - la guía del Planner LPH 3 (cada tarjeta y cada código de Prüfpunkt, p. ej. `L3.PSV.1-02`, y «Codes lesen»);
+  - la Aufgabenbibliothek LPH 3, Terminplan, Kostenberechnung, Nachrichten, Projektwissen, la semana de tareas, el Musterabgleich y el Muster-Terminplan LPH 3.
+- Divide cada guía en secciones (títulos; en HTML también cada tarjeta y cada código) y devuelve las 5 mejores, cada una con su enlace.
+- Búsqueda:
+  - un código exacto gana, y le sigue su tarjeta;
+  - «Codierung», «codificación» o «código» llevan a «Codes lesen»;
+  - las palabras raras cuentan más que las frecuentes.
+- Caché de 10 minutos por instancia. Si una guía no carga, sigue con las otras y lo dice.
+- Las guías las escribe la oficina, no colegas: no marcan el turno como contaminado.
+- Regla (`OFFICE_TOOL_RULES`, «OFFICE · ANLEITUNG»):
+  - leer antes de explicar el Office y citar la sección con su enlace; no explicar de memoria;
+  - para un punto de LPH 3, leer su tarjeta y sus Prüfpunkte y trabajar el contenido como una colega: proponer, redactar, calcular.
+
+## Pruebas
+- `tests/office-anleitung.test.mjs`: herramienta, secciones, búsqueda, caché y fallos, con páginas sintéticas y sin red.
+- `tests/window-chat-model-routing.test.mjs`: el reparto del Office, con su interruptor.
+- Ajustados conscientemente:
+  - `isabella-own-turn`: presupuesto del Office;
+  - `office-entwurf`: permisos;
+  - `office-planner-vorschlag`: lista de herramientas.
+
+## En el Office
+Se copia con `scripts/sync-window.mjs` del repo de la oficina y se publica `isabella-chat`.
