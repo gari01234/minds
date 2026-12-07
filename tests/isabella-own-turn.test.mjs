@@ -42,7 +42,8 @@ test('the greeting lane only recognises a bare greeting, thanks or acknowledgeme
     assert.equal(bareGreeting(no),false,no);
   // It changes deliberation and nothing else: same tools, same context, same instructions.
   assert.match(chat,/const greeting=bareGreeting\(effectiveMessage\)&&!attachments\.length&&!context\?\.reply_context&&!verifiedContinuation;/);
-  assert.match(chat,/budget=\{\.\.\.budget,depth:"standard",rounds:6,reasoning:greeting\?"low":"medium",maxOutput:currentWorkThread\?6200:4800\};/);
+  // Office (07.12.2026): Terra with high reasoning for every real turn; a greeting stays light.
+  assert.match(chat,/const officeHigh=assistantProfile\.id==="office"&&officeTerra\(modelEnv\(\)\);\n\s+budget=\{\.\.\.budget,depth:"standard",rounds:6,reasoning:greeting\?"low":\(officeHigh\?"high":"medium"\),maxOutput:currentWorkThread\?6200:4800\};/);
 });
 
 test('by default no second model reads the message before her; one switch restores it',()=>{

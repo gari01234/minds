@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {chatTurnModel,documentModel,FAST_MODEL,DEEP_MODEL} from '../supabase/functions/_shared/chat-model-routing.mjs';
+import {chatTurnModel,documentModel,officeTerra,FAST_MODEL,DEEP_MODEL} from '../supabase/functions/_shared/chat-model-routing.mjs';
 import CREDIT from '../supabase/functions/_shared/credit-model.mjs';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -38,8 +38,8 @@ test('secrets: OPENAI_MODEL still sets the everyday model, OPENAI_DEEP_MODEL swi
 test('Isabella chat decides once per turn and reads documents with the document model',()=>{
   const chat=read('supabase/functions/isabella-chat/index.ts');
   // Office (01.12.2026): deepModel too, for drafts the member sends herself (entwurf_zeigen).
-  assert.match(chat,/import \{chatTurnModel,documentModel,deepModel\} from "\.\.\/_shared\/chat-model-routing\.mjs";/);
-  assert.match(chat,/const turnModel=chatTurnModel\(\{complexity:route\.complexity,depth:budget\.depth,workThread:!!currentWorkThread,background,env:modelEnv\(\)\}\);/);
+  assert.match(chat,/import \{chatTurnModel,documentModel,deepModel,officeTerra\} from "\.\.\/_shared\/chat-model-routing\.mjs";/);
+  assert.match(chat,/const turnModel=chatTurnModel\(\{complexity:route\.complexity,depth:budget\.depth,workThread:!!currentWorkThread,background,env:modelEnv\(\),profile:assistantProfile\.id,greeting:greetingTurn\}\);/);
   // The decision comes after the last budget change, before the turn starts.
   assert.ok(chat.indexOf('const turnModel=')>chat.indexOf('maxOutput:Math.max(budget.maxOutput,responseContinuation?6200:4400)'));
   assert.equal((chat.match(/const model=turnModel\.model;/g)||[]).length,2,'durable start and direct stream');
@@ -61,4 +61,18 @@ test('Isabella chat decides once per turn and reads documents with the document 
 test('Uso IA prices Terra, so the estimate stays right',()=>{
   const usd=CREDIT.costOf({model:'gpt-5.6-terra',input_tokens:100000,output_tokens:10000});
   assert.equal(Math.round(usd*1000)/1000,0.32,'0.20 $ input + 0.12 $ output');
+});
+
+// Office (07.12.2026, Gari: «súbelos de OpenAI Terra medio a alto»): every real Office turn on Terra, high reasoning.
+test('Office: every turn except a greeting and background work on Terra; OFFICE_CHAT_TERRA=off restores the routing',()=>{
+  assert.deepEqual(turn({profile:'office',complexity:'standard',depth:'standard'}),{model:DEEP_MODEL,tier:'deep',reason:'office_turn'});
+  assert.equal(turn({profile:'office',complexity:'light',depth:'standard',greeting:true}).model,FAST_MODEL,'a bare greeting stays quick');
+  assert.equal(turn({profile:'office',background:true,complexity:'standard'}).model,FAST_MODEL,'background never on its own');
+  assert.equal(turn({profile:'window',complexity:'standard',depth:'standard'}).model,FAST_MODEL,'Window unchanged');
+  const aus={OFFICE_CHAT_TERRA:' OFF '};
+  assert.equal(officeTerra(aus),false);
+  assert.equal(turn({profile:'office',complexity:'standard',depth:'standard',env:aus}).model,FAST_MODEL);
+  assert.equal(turn({profile:'office',complexity:'standard',env:{OPENAI_DEEP_MODEL:'gpt-5.6-luna'}}).model,'gpt-5.6-luna','the Terra secret still rules');
+  const chat=read('supabase/functions/isabella-chat/index.ts');
+  assert.match(chat,/const modelEnv=\(\)=>\(\{OPENAI_MODEL:Deno\.env\.get\("OPENAI_MODEL"\),OPENAI_DEEP_MODEL:Deno\.env\.get\("OPENAI_DEEP_MODEL"\),OFFICE_CHAT_TERRA:Deno\.env\.get\("OFFICE_CHAT_TERRA"\)\}\);/);
 });
