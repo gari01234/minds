@@ -18,7 +18,7 @@ export function deepModel(env){return clean(env&&env.OPENAI_DEEP_MODEL)||DEEP_MO
 export function officeTerra(env){return clean(env&&env.OFFICE_CHAT_TERRA).toLowerCase()!=="off"}
 
 // complexity comes from the router (light | standard | deep); depth from the turn budget.
-export function chatTurnModel({complexity,depth,workThread,background,env,profile,greeting=false}={}){
+export function chatTurnModel({complexity,depth,workThread,background,env,profile,greeting}={}){
   if(background)return {model:fastModel(env),tier:"fast",reason:"background"};
   if(profile==="office"&&!greeting&&officeTerra(env))return {model:deepModel(env),tier:"deep",reason:"office_turn"};
   if(complexity==="deep"||depth==="deep")return {model:deepModel(env),tier:"deep",reason:"complex_turn"};
