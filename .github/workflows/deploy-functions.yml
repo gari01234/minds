@@ -32,6 +32,9 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+      - name: Show the CLI version
+        # «latest» on purpose for now; the CLI warns that --project-ref goes away in v4 (08.12.2026, as in the Office).
+        run: supabase --version
       - name: Check the access token is configured
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then

@@ -92,7 +92,7 @@ test('the Desktop upload uses the preparation, stores its metadata and shows its
   assert.equal(JSON.stringify(rows.map(r=>r.metadata)),JSON.stringify([{last_modified:5,ifc_auszug:'# Auszug'},{last_modified:6}]));
   assert.match(statuses.at(-1),/2 archivos guardados en Desktop\. Hinweis zu p\.dwg/);
   const html=read('apps/isabella/index.html'),sw=read('apps/isabella/sw.js');
-  assert.ok(html.indexOf('datei-vorbereitung.js?v=1')<html.indexOf('work.js?v=35'));
+  assert.ok(html.indexOf('datei-vorbereitung.js?v=1')<html.indexOf('work.js?v=36'));
   assert.ok(sw.includes("'./datei-vorbereitung.js?v=1'"));
 });
 

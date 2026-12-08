@@ -15,8 +15,8 @@ test('Desktop distinguishes stored originals, queued reading and proposed partia
   assert.doesNotThrow(()=>new Script(work,{filename:'work.js'}));
 });
 test('PWA publishes visible knowledge statuses with coherent cache pins',()=>{
-  assert.match(read('apps/isabella/index.html'),/work\.js\?v=35/);
+  assert.match(read('apps/isabella/index.html'),/work\.js\?v=36/);
   const sw=read('apps/isabella/sw.js');
-  assert.match(sw,/work\.js\?v=35/);
-  assert.match(sw,/isabella-shell-v209/);
+  assert.match(sw,/work\.js\?v=36/);
+  assert.match(sw,/isabella-shell-v210/);
 });

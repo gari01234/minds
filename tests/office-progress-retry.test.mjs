@@ -79,7 +79,9 @@ test('the app names the phases in its own words; the Office flag exists before t
     "research:['🔎 {Wer} recherchiert …','Recherchiert']","retry:['🔁 {Wer} versucht es noch einmal …','Noch einmal versucht']",
     "reading:['📚 {Wer} sammelt den Zusammenhang …','Zusammenhang gesammelt']","thinking:['💭 {Wer} denkt nach …','Nachgedacht']",
     "search_calendar:['📅 {Wer} schaut in den Kalender …','Kalender angesehen']","office_anleitung:['📖 {Wer} liest in der Anleitung des Office …','Anleitung gelesen']",
-    "deep:['Isabella está pensando más a fondo; puede tardar uno o dos minutos…','Pensado a fondo']","thinking:['Isabella está pensando…','Pensado']"])
+    // Window (08.12.2026, Gari: «igual que en el Office»): también con emoji.
+    "deep:['🧠 Isabella está pensando más a fondo; puede tardar uno o dos minutos…','Pensado a fondo']","thinking:['💭 Isabella está pensando…','Pensado']",
+    "reading:['📚 Isabella está reuniendo el contexto…','Contexto reunido']","search_calendar:['📅 Isabella está mirando el calendario…','Calendario revisado']"])
     assert.ok(ai.includes(text),text);
   assert.match(ai,/onReset:options\.onTextReset,onProgress\}\);/);
   // An unknown phase or tool shows nothing (no prototype keys, no model text); «tool:» names a tool.

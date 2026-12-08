@@ -67,7 +67,7 @@ test('90.4 unavailable canonical task yields a visible error rather than creatin
 });
 
 test('90.5 Thread progress follows real send, persistence, response and error states',()=>{
-  assert.match(work,/Mensaje guardado en MINDS/);
+  assert.match(work,/💾 Mensaje guardado\./);
   assert.match(work,/Guardando la respuesta/);
   assert.match(work,/Respuesta recibida/);
   assert.match(work,/Comprueba el historial antes de reenviar/);

@@ -9,8 +9,8 @@ const dashboard=read('apps/isabella/dashboard.js');
 const shell=read('apps/isabella/shell.js');
 
 test('Final Chat finish loads after Work/Chat shared surface and survives offline shell',()=>{
-  assert.match(index,/minds-unified-surface\.css\?v=2[\s\S]*chat-apple-finish\.css\?v=1/);
-  assert.match(sw,/chat-apple-finish\.css\?v=1/);
+  assert.match(index,/minds-unified-surface\.css\?v=2[\s\S]*chat-apple-finish\.css\?v=2/);
+  assert.match(sw,/chat-apple-finish\.css\?v=2/);
   assert.match(stylesheet,/body\[data-section="assistant"\]\.desk-enabled/);
   assert.doesNotMatch(stylesheet,/@font-face|@import/);
 });

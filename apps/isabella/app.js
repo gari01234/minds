@@ -2422,12 +2422,30 @@ async function acknowledgeIntentDelivery(delivery){
   const {error}=await sb.rpc('minds_ack_standing_intents',{p_ids:delivery.ids,p_run_key:delivery.run_key});
   if(error)console.warn('No se pudo confirmar la entrega del recordatorio:',error.message);
 }
-function setChatActivity(label=''){
+// Visible steps (08.12.2026, Gari: «que en el tiempo de espera uno va viendo lo que la IA hace … igual que en el Office»):
+// the current step on top, below it the finished steps of this turn (at most four, newest last). The texts come from
+// ai.js (label: now, done: finished), never from the model.
+let chatSteps=[],chatStepNow=null;
+function setChatActivity(label='',step=null){
   const box=$('#messages');if(!box)return;
-  let node=box.querySelector('#isabellaChatActivity');
-  if(!label){node?.remove();return}
+  let node=box.querySelector('#isabellaChatActivity'),list=box.querySelector('#isabellaChatSteps');
+  if(!label){node?.remove();list?.remove();chatSteps=[];chatStepNow=null;return}
   if(!node){node=document.createElement('div');node.id='isabellaChatActivity';node.className='chat-activity';node.setAttribute('role','status');node.setAttribute('aria-live','polite');box.appendChild(node)}
+  if(chatStepNow&&chatStepNow.label!==label&&chatStepNow.done&&chatSteps[chatSteps.length-1]!==chatStepNow.done)
+    chatSteps=[...chatSteps,chatStepNow.done].slice(-4);
+  chatStepNow={label,done:step?.done||''};
   node.textContent=label;
+  if(!chatSteps.length){list?.remove();return}
+  if(!list){list=document.createElement('ul');list.id='isabellaChatSteps';list.className='chat-steps';list.setAttribute('aria-label','Pasos hechos')}
+  node.after(list);
+  list.replaceChildren(...chatSteps.map(t=>{const li=document.createElement('li');li.textContent='✓ '+t;return li}));
+}
+// «Leído» under your own message as soon as the server has it (phase «reading»), for a few seconds.
+function showRead(id){
+  const el=id?document.querySelector(`.message[data-message-id="${CSS.escape(String(id))}"]`):null;if(!el)return;
+  document.getElementById('isabellaChatRead')?.remove();
+  const r=document.createElement('div');r.id='isabellaChatRead';r.className='chat-read';r.textContent='Leído';
+  el.after(r);setTimeout(()=>{r.classList.add('is-gone');setTimeout(()=>r.remove(),400)},4000);
 }
 /* The durable response ledger is authoritative for request completion, while
  * local UI messages are just the current rendering. Reconcile after return,
@@ -2545,11 +2563,10 @@ async function handle(text,attachments=[],replyTo=null,options={}){
     ?{source_turn_id:pending.source_turn_id,receipt_id:pending.receipt_id}:null;
   const userTurn=say('user',text||'Te envío esta imagen.',{id:durableRequestId||undefined,attachments:copy,replyTo,
     metadata:durableRequestId?{durable_request_id:durableRequestId}:{} });
-  clearReplyTarget();setChatActivity(assistantUi('sending','Enviando a Isabella…'));orb('thinking',assistantUi('chat_thinking','Pensando…'));setWorking($('#sendButton'),true);
+  clearReplyTarget();setChatActivity(assistantUi('sending','📨 Enviando a Isabella…'));orb('thinking',assistantUi('chat_thinking','Pensando…'));setWorking($('#sendButton'),true);
   try{
     if(window.ISABELLA_AI?.ask){
-      setChatActivity(assistantUi('chat_preparing','Isabella está preparando la respuesta…'));
-      const result=await window.ISABELLA_AI.ask(text||'Te envío esta imagen.',state,{attachments:copy,replyTo,durableRequestId,continuation:candidate,onProgress:event=>{if(event?.label){orb('thinking',event.label);setChatActivity(event.label)}},onTextDelta:(delta,full)=>{setChatActivity(assistantUi('chat_answering','Isabella está respondiendo…'));streamAssistantDelta(delta,full)},onTextReset:()=>clearAssistantStream()});
+      const result=await window.ISABELLA_AI.ask(text||'Te envío esta imagen.',state,{attachments:copy,replyTo,durableRequestId,continuation:candidate,onProgress:event=>{if(event?.phase==='reading')showRead(userTurn?.id);if(event?.label){orb('thinking',event.label);setChatActivity(event.label,event)}},onTextDelta:(delta,full)=>{setChatActivity(assistantUi('chat_answering','✍️ Isabella está respondiendo…'),{done:'Respuesta escrita'});streamAssistantDelta(delta,full)},onTextReset:()=>clearAssistantStream()});
       state.pendingIntent=null;
       clearAssistantStream();
       if(result?.durable){

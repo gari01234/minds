@@ -118,11 +118,12 @@ async function ask(message,state,options={}){
         deep:['🧠 {Wer} denkt gründlicher nach. Das kann ein bis zwei Minuten dauern …','Gründlich nachgedacht'],
         research:['🔎 {Wer} recherchiert …','Recherchiert'],tools:['🛠️ {Wer} arbeitet …','Gearbeitet'],
         retry:['🔁 {Wer} versucht es noch einmal …','Noch einmal versucht'],writing:['✍️ {Wer} schreibt den Entwurf …','Entwurf geschrieben']}
-      :{reading:['Isabella está reuniendo el contexto…','Contexto reunido'],thinking:['Isabella está pensando…','Pensado'],
-        work:['Isabella está revisando los documentos del proyecto…','Documentos revisados'],
-        deep:['Isabella está pensando más a fondo; puede tardar uno o dos minutos…','Pensado a fondo'],
-        research:['Isabella está investigando…','Investigado'],tools:['Isabella está trabajando…','Trabajado'],
-        retry:['Isabella lo intenta de nuevo…','Intentado de nuevo'],writing:['Isabella está redactando el borrador…','Borrador redactado']};
+      // Window (08.12.2026, Gari: «hazlo como propones … igual que en el Office»): con emoji, como en el Office.
+      :{reading:['📚 Isabella está reuniendo el contexto…','Contexto reunido'],thinking:['💭 Isabella está pensando…','Pensado'],
+        work:['📂 Isabella está revisando los documentos del proyecto…','Documentos revisados'],
+        deep:['🧠 Isabella está pensando más a fondo; puede tardar uno o dos minutos…','Pensado a fondo'],
+        research:['🔎 Isabella está investigando…','Investigado'],tools:['🛠️ Isabella está trabajando…','Trabajado'],
+        retry:['🔁 Isabella lo intenta de nuevo…','Intentado de nuevo'],writing:['✍️ Isabella está redactando el borrador…','Borrador redactado']};
     const toolText=officeChat
       ?{search_calendar:['📅 {Wer} schaut in den Kalender …','Kalender angesehen'],search_memory:['🗂️ {Wer} sucht im Gedächtnis …','Im Gedächtnis gesucht'],
         web_search:['🌐 {Wer} sucht im Internet …','Im Internet gesucht'],search_work:['📂 {Wer} durchsucht die Projektunterlagen …','Projektunterlagen durchsucht'],
@@ -143,12 +144,29 @@ async function ask(message,state,options={}){
         delegate_specialist:['🔎 {Wer} holt eine zweite Einschätzung …','Zweite Einschätzung geholt'],
         orchestrate_specialists:['🔎 {Wer} holt eine zweite Einschätzung …','Zweite Einschätzung geholt'],
         load_skill:['🧩 {Wer} lädt eine Fähigkeit …','Fähigkeit geladen'],note_wish:['📝 {Wer} notiert den Wunsch …','Wunsch notiert']}
-      :{search_calendar:['Isabella está mirando el calendario…','Calendario revisado'],search_memory:['Isabella está buscando en su memoria…','Memoria revisada'],
-        web_search:['Isabella está buscando en internet…','Búsqueda en internet'],search_work:['Isabella está buscando en los documentos del proyecto…','Documentos revisados'],
-        read_work_file:['Isabella está leyendo un documento…','Documento leído'],search_work_threads:['Isabella está leyendo los hilos…','Hilos leídos'],
-        create_task:['Isabella está preparando la tarea…','Tarea preparada'],create_artifact:['Isabella está creando el archivo…','Archivo creado'],
-        think_deeper:['Isabella está pensando más a fondo…','Pensado a fondo'],consult_sofia:['Isabella está consultando a Sofía…','Sofía consultada'],
-        request_clarification:['Isabella está formulando una pregunta…','Pregunta formulada']};
+      :{search_calendar:['📅 Isabella está mirando el calendario…','Calendario revisado'],search_memory:['🗂️ Isabella está buscando en su memoria…','Memoria revisada'],
+        web_search:['🌐 Isabella está buscando en internet…','Búsqueda en internet'],
+        search_work:['📂 Isabella está buscando en los documentos del proyecto…','Documentos revisados'],
+        browse_work_sources:['📂 Isabella está buscando en los documentos del proyecto…','Documentos revisados'],
+        find_work_occurrences:['📂 Isabella está buscando en los documentos del proyecto…','Documentos revisados'],
+        analyze_project_source:['📂 Isabella está leyendo los documentos del proyecto…','Documentos leídos'],
+        compare_project_source:['📂 Isabella está comparando documentos del proyecto…','Documentos comparados'],
+        read_work_file:['📄 Isabella está leyendo un documento…','Documento leído'],search_work_threads:['🧵 Isabella está leyendo los hilos…','Hilos leídos'],
+        create_event:['🗓️ Isabella está preparando la cita…','Cita preparada'],update_event:['🗓️ Isabella está preparando el cambio de la cita…','Cambio preparado'],
+        delete_event:['🗓️ Isabella está preparando el cambio de la cita…','Cambio preparado'],
+        create_task:['🗓️ Isabella está preparando la tarea…','Tarea preparada'],update_task:['🗓️ Isabella está preparando el cambio de la tarea…','Cambio preparado'],
+        complete_task:['🗓️ Isabella está preparando el cambio de la tarea…','Cambio preparado'],archive_task:['🗓️ Isabella está preparando el cambio de la tarea…','Cambio preparado'],
+        delete_task:['🗓️ Isabella está preparando el cambio de la tarea…','Cambio preparado'],
+        create_chat_reminder:['⏰ Isabella está preparando el recordatorio…','Recordatorio preparado'],
+        schedule_follow_up:['⏰ Isabella está anotando el seguimiento…','Seguimiento anotado'],cancel_follow_up:['⏰ Isabella está quitando el seguimiento…','Seguimiento quitado'],
+        remember_information:['📝 Isabella está anotando lo que le dijiste…','Anotado'],remember_relation:['📝 Isabella está anotando lo que le dijiste…','Anotado'],
+        create_artifact:['🧾 Isabella está creando el archivo…','Archivo creado'],execute_artifact_task:['🧾 Isabella está creando el archivo…','Archivo creado'],
+        search_generated_artifacts:['🧾 Isabella está buscando entre los archivos creados…','Archivos revisados'],
+        load_skill:['🧩 Isabella está cargando una habilidad…','Habilidad cargada'],
+        delegate_specialist:['🔎 Isabella está pidiendo una segunda opinión…','Segunda opinión recibida'],
+        orchestrate_specialists:['🔎 Isabella está pidiendo una segunda opinión…','Segunda opinión recibida'],
+        think_deeper:['🧠 Isabella está pensando más a fondo…','Pensado a fondo'],consult_sofia:['💬 Isabella está consultando a Sofía…','Sofía consultada'],
+        request_clarification:['❓ Isabella está formulando una pregunta…','Pregunta formulada']};
     const onProgress=phase=>{
       const name=String(phase||''),map=name.startsWith('tool:')?toolText:progressText,key=name.startsWith('tool:')?name.slice(5):name;
       const entry=Object.prototype.hasOwnProperty.call(map,key)?map[key]:null;

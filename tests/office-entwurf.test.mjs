@@ -71,7 +71,7 @@ test('the turn: drafts on the deeper model with medium effort, a card in the rep
   assert.match(server,/const progressPhase=\(names:string\[\]\)=>names\.includes\("entwurf_zeigen"\)\?"writing"/);
   const ai=read('apps/isabella/ai.js');
   assert.ok(ai.includes("writing:['✍️ {Wer} schreibt den Entwurf …','Entwurf geschrieben']"));
-  assert.ok(ai.includes("writing:['Isabella está redactando el borrador…','Borrador redactado']"));
+  assert.ok(ai.includes("writing:['✍️ Isabella está redactando el borrador…','Borrador redactado']"));
 });
 
 // Samantha bench (04.12.2026): what a draft names as dates and times, as context for what may follow the card.
