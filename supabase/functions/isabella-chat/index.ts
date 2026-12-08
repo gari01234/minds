@@ -2898,6 +2898,10 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
   const message = userMessage(String(body?.message || ""));
   const attachments = Array.isArray(body?.attachments)?body.attachments.slice(0,3):[];
   if (!message && !attachments.length) return json({ error: "message_required" }, 400);
+  // Office (08.12.2026, Gari: «que en el tiempo de espera uno va viendo lo que la IA hace»): the app learns at once that
+  // the server has the message («Gelesen») and then each step: thinking, every tool she calls. Phases are names only,
+  // never model text; the app words them (ai.js).
+  progress?.("reading");
   const effectiveMessage = message || "Te envío este archivo para que lo tengas en cuenta y continúes la conversación.";
   const assistantProfile=resolveAssistantProfile(Deno.env.get("ASSISTANT_PROFILE")||"window");
   // Fixed lines of the app, in the language of the profile (assistant-voice.mjs).
@@ -3812,6 +3816,7 @@ pregunta cuál.`;
     // This preserves the entire admitted evidence and the cost of ordinary turns.
     const finalWorkSynthesis=!background&&(ownMode?usedTools.some(t=>WORK_READ_TOOLS.has(t)):route.work)&&round===budget.rounds&&usedTools.length>0;
     if(finalWorkSynthesis)budget={...budget,maxOutput:Math.max(budget.maxOutput,8000)};
+    progress?.("thinking");
     const modelRoundStartedAt=performance.now();
     const modelRequest={
       method:"POST",
@@ -3929,6 +3934,8 @@ pregunta cuál.`;
     for(const call of calls){
       const args=safeArgs(call);
       usedTools.push(String(call.name||""));
+      // Office (08.12.2026): each tool by name, so the app can say what she is doing right now.
+      progress?.("tool:"+String(call.name||"").replace(/[^a-z0-9_]/gi,"").slice(0,34));
       // Defense in depth: excluded Office capabilities cannot execute even if
       // a provider returned an unadvertised function call.
       if((assistantProfile.multi_user&&!officeToolAllowed({type:"function",name:call.name}))||
