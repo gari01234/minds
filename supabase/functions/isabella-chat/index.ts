@@ -4495,7 +4495,10 @@ pregunta cuál.`;
   if(voiceDelegation&&assistantProfile.multi_user&&browserTurn&&!toolProposals.length&&outcomeReceipt.outcome==="answered"){
     const row=canonicalAssistantRow({userId:browserTurn.userId,conversationId:browserTurn.conversationId,requestId:clientMessageId,
       content:reply,scope:exposureScope,sources:webSources,model,author:assistantProfile.assistant_id,outcome:"answered"});
-    if(row)await persistServerAssistantTurn(req,{...row,metadata:{...row.metadata,modality:"voice"}});
+    // Like a typed answer: if it cannot be saved, it is not delivered (voice-chat.js then says so, it does not speak).
+    if(!row||!await persistServerAssistantTurn(req,{...row,metadata:{...row.metadata,modality:"voice"}}))
+      return json({error:"office_assistant_delivery_unverified",
+        message:"Die Antwort konnte nicht als überprüfter Chat-Eintrag gespeichert werden. Schau bitte in den Chat, bevor du die Frage wiederholst."},503);
   }
   return json(responsePayload);
 
