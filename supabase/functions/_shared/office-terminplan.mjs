@@ -14,8 +14,10 @@ export function officeMilestonesFromPlans(plans=[],projects=[],{from,to,limit=OF
   const rows=[],seen=new Set();
   for(const plan of Array.isArray(plans)?plans:[]){
     if(plan?.is_archived===true||!names.has(String(plan?.project_id)))continue;
+    // Office, 08.12.2026: ein Bauzeitenplan im Entwurf hat noch keine Fristen; frist:false sind Meilensteine nur für den Plan.
+    if(plan?.state?.project?.entwurf===true)continue;
     for(const milestone of Array.isArray(plan?.state?.tasks)?plan.state.tasks:[]){
-      if(milestone?.type!=='milestone')continue;
+      if(milestone?.type!=='milestone'||milestone.frist===false)continue;
       const date=day(milestone.start||milestone.end),title=safe(milestone.name);
       if(!date||!title||(from&&date<from)||(to&&date>to))continue;
       const project=names.get(String(plan.project_id));

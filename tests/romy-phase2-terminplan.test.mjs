@@ -38,6 +38,14 @@ test('Office Terminplan mapper includes only dated milestones and never invents 
   assert.ok(result.every(x=>x.kind==='terminplan_milestone'));
   assert.equal(officeMilestonesFromPlans(plans,projects,{from:'2026-11-30',to:'2026-12-10'}).length,0);
 });
+test('Office Terminplan: a Bauzeitenplan draft and plan-only milestones are not deadlines',()=>{
+  const p=projects[0].id;
+  const entwurf={id:'bz',project_id:p,is_archived:false,state:{project:{planArt:'bauzeitenplan',entwurf:true},tasks:[{id:'m101',type:'milestone',name:'Baubeginn',start:'2026-11-20'}]}};
+  const frei={id:'bz2',project_id:p,is_archived:false,state:{project:{planArt:'bauzeitenplan',entwurf:false},tasks:[
+    {id:'m101',type:'milestone',name:'Baubeginn',start:'2026-11-20'},{id:'m401',type:'milestone',name:'Estrich belegreif',start:'2026-11-21',frist:false}]}};
+  assert.deepEqual(officeMilestonesFromPlans([entwurf],projects,{from:'2026-11-01',to:'2026-11-30'}),[]);
+  assert.deepEqual(officeMilestonesFromPlans([frei],projects,{from:'2026-11-01',to:'2026-11-30'}).map(x=>x.title),['Baubeginn']);
+});
 test('Romy reads Office milestone only from the owner\'s allocated project team',async()=>{
   const a=await readOfficeTerminplanMilestones(fakeSb(),{userId:A,from:'2026-11-01',to:'2026-11-30'});
   const b=await readOfficeTerminplanMilestones(fakeSb(),{userId:B,from:'2026-11-01',to:'2026-11-30'});
