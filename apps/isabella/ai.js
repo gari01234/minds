@@ -109,14 +109,52 @@ async function ask(message,state,options={}){
       headers:{apikey:cfg.publishableKey,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json',Accept:'text/event-stream'},
       body:JSON.stringify({...body,stream_mode:'final_round'})});
     // Office (01.12.2026): what she is doing during a long round, in the app's own words (never the model's).
+    // 08.12.2026 (Gari: «que en el tiempo de espera uno va viendo lo que la IA hace … con emojis»): every step, from
+    // «reading» (the server has the message) and «thinking» to each tool by name («tool:search_calendar»), each with
+    // what it is now (label) and, for the list of finished steps, what it was (done). In the Office with emojis.
     const progressText=officeChat
-      ?{work:'{Wer} liest in den Projektunterlagen …',deep:'{Wer} denkt gründlicher nach. Das kann ein bis zwei Minuten dauern …',
-        research:'{Wer} recherchiert …',tools:'{Wer} arbeitet …',retry:'{Wer} versucht es noch einmal …',writing:'{Wer} schreibt den Entwurf …'}
-      :{work:'Isabella está revisando los documentos del proyecto…',deep:'Isabella está pensando más a fondo; puede tardar uno o dos minutos…',
-        research:'Isabella está investigando…',tools:'Isabella está trabajando…',retry:'Isabella lo intenta de nuevo…',writing:'Isabella está redactando el borrador…'};
+      ?{reading:['📚 {Wer} sammelt den Zusammenhang …','Zusammenhang gesammelt'],thinking:['💭 {Wer} denkt nach …','Nachgedacht'],
+        work:['📂 {Wer} liest in den Projektunterlagen …','Projektunterlagen gelesen'],
+        deep:['🧠 {Wer} denkt gründlicher nach. Das kann ein bis zwei Minuten dauern …','Gründlich nachgedacht'],
+        research:['🔎 {Wer} recherchiert …','Recherchiert'],tools:['🛠️ {Wer} arbeitet …','Gearbeitet'],
+        retry:['🔁 {Wer} versucht es noch einmal …','Noch einmal versucht'],writing:['✍️ {Wer} schreibt den Entwurf …','Entwurf geschrieben']}
+      :{reading:['Isabella está reuniendo el contexto…','Contexto reunido'],thinking:['Isabella está pensando…','Pensado'],
+        work:['Isabella está revisando los documentos del proyecto…','Documentos revisados'],
+        deep:['Isabella está pensando más a fondo; puede tardar uno o dos minutos…','Pensado a fondo'],
+        research:['Isabella está investigando…','Investigado'],tools:['Isabella está trabajando…','Trabajado'],
+        retry:['Isabella lo intenta de nuevo…','Intentado de nuevo'],writing:['Isabella está redactando el borrador…','Borrador redactado']};
+    const toolText=officeChat
+      ?{search_calendar:['📅 {Wer} schaut in den Kalender …','Kalender angesehen'],search_memory:['🗂️ {Wer} sucht im Gedächtnis …','Im Gedächtnis gesucht'],
+        web_search:['🌐 {Wer} sucht im Internet …','Im Internet gesucht'],search_work:['📂 {Wer} durchsucht die Projektunterlagen …','Projektunterlagen durchsucht'],
+        browse_work_sources:['📂 {Wer} durchsucht die Projektunterlagen …','Projektunterlagen durchsucht'],
+        find_work_occurrences:['📂 {Wer} durchsucht die Projektunterlagen …','Projektunterlagen durchsucht'],
+        analyze_project_source:['📂 {Wer} liest in den Projektunterlagen …','Projektunterlagen gelesen'],
+        compare_project_source:['📂 {Wer} vergleicht Projektunterlagen …','Projektunterlagen verglichen'],
+        read_work_file:['📄 {Wer} liest ein Dokument …','Dokument gelesen'],search_work_threads:['🧵 {Wer} liest in den Threads …','Threads gelesen'],
+        office_anleitung:['📖 {Wer} liest in der Anleitung des Office …','Anleitung gelesen'],
+        read_project_changes:['🔄 {Wer} prüft, was sich in den Projekten geändert hat …','Änderungen geprüft'],
+        read_project_list:['📋 {Wer} liest die Liste …','Liste gelesen'],propose_list_rows:['📋 {Wer} bereitet Zeilen für die Liste vor …','Zeilen vorbereitet'],
+        create_task:['🗓️ {Wer} bereitet die Aufgabe vor …','Aufgabe vorbereitet'],create_planner_task:['🗓️ {Wer} bereitet die Aufgabe vor …','Aufgabe vorbereitet'],
+        share_to_wissen:['📚 {Wer} bereitet den Beitrag fürs Wissen vor …','Beitrag vorbereitet'],
+        send_anfrage:['✉️ {Wer} bereitet die Anfrage vor …','Anfrage vorbereitet'],answer_anfrage:['✉️ {Wer} bereitet die Antwort vor …','Antwort vorbereitet'],
+        save_to_desktop:['💾 {Wer} bereitet das Speichern im Desktop vor …','Speichern vorbereitet'],entwurf_zeigen:['✍️ {Wer} schreibt den Entwurf …','Entwurf geschrieben'],
+        create_artifact:['🧾 {Wer} erstellt die Datei …','Datei erstellt'],execute_artifact_task:['🧾 {Wer} erstellt die Datei …','Datei erstellt'],
+        think_deeper:['🧠 {Wer} denkt gründlicher nach …','Gründlich nachgedacht'],request_clarification:['❓ {Wer} formuliert eine Rückfrage …','Rückfrage formuliert'],
+        delegate_specialist:['🔎 {Wer} holt eine zweite Einschätzung …','Zweite Einschätzung geholt'],
+        orchestrate_specialists:['🔎 {Wer} holt eine zweite Einschätzung …','Zweite Einschätzung geholt'],
+        load_skill:['🧩 {Wer} lädt eine Fähigkeit …','Fähigkeit geladen'],note_wish:['📝 {Wer} notiert den Wunsch …','Wunsch notiert']}
+      :{search_calendar:['Isabella está mirando el calendario…','Calendario revisado'],search_memory:['Isabella está buscando en su memoria…','Memoria revisada'],
+        web_search:['Isabella está buscando en internet…','Búsqueda en internet'],search_work:['Isabella está buscando en los documentos del proyecto…','Documentos revisados'],
+        read_work_file:['Isabella está leyendo un documento…','Documento leído'],search_work_threads:['Isabella está leyendo los hilos…','Hilos leídos'],
+        create_task:['Isabella está preparando la tarea…','Tarea preparada'],create_artifact:['Isabella está creando el archivo…','Archivo creado'],
+        think_deeper:['Isabella está pensando más a fondo…','Pensado a fondo'],consult_sofia:['Isabella está consultando a Sofía…','Sofía consultada'],
+        request_clarification:['Isabella está formulando una pregunta…','Pregunta formulada']};
     const onProgress=phase=>{
-      const text=Object.prototype.hasOwnProperty.call(progressText,phase)?progressText[phase]:'';
-      if(text)options.onProgress?.({type:'status',phase,label:officeChat?officeText(text):text});
+      const name=String(phase||''),map=name.startsWith('tool:')?toolText:progressText,key=name.startsWith('tool:')?name.slice(5):name;
+      const entry=Object.prototype.hasOwnProperty.call(map,key)?map[key]:null;
+      if(!entry)return;
+      const [text,done]=entry;
+      options.onProgress?.({type:'status',phase:name,label:officeChat?officeText(text):text,done:officeChat?officeText(done):done});
     };
     let data=await window.ISABELLA_FINAL_ROUND.ask({send,recover,onDelta:options.onTextDelta,onReset:options.onTextReset,onProgress});
     if(data?.pending)data=await recover();

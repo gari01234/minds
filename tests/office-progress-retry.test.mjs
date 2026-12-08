@@ -73,10 +73,25 @@ test('the turn runs a broken round once more, only before any of its text went o
 test('the app names the phases in its own words; the Office flag exists before the sign-in message',()=>{
   const ai=read('apps/isabella/ai.js');
   assert.ok(ai.indexOf("const officeChat=window.APP_PROFILE==='office';")<ai.indexOf("if(!session)throw new Error(officeChat?"));
-  for(const text of ["work:'{Wer} liest in den Projektunterlagen …'","deep:'{Wer} denkt gründlicher nach. Das kann ein bis zwei Minuten dauern …'",
-    "research:'{Wer} recherchiert …'","retry:'{Wer} versucht es noch einmal …'","deep:'Isabella está pensando más a fondo; puede tardar uno o dos minutos…'"])
+  // 08.12.2026: each phase with what it is now and, for the list of finished steps, what it was; the Office with emojis.
+  for(const text of ["work:['📂 {Wer} liest in den Projektunterlagen …','Projektunterlagen gelesen']",
+    "deep:['🧠 {Wer} denkt gründlicher nach. Das kann ein bis zwei Minuten dauern …','Gründlich nachgedacht']",
+    "research:['🔎 {Wer} recherchiert …','Recherchiert']","retry:['🔁 {Wer} versucht es noch einmal …','Noch einmal versucht']",
+    "reading:['📚 {Wer} sammelt den Zusammenhang …','Zusammenhang gesammelt']","thinking:['💭 {Wer} denkt nach …','Nachgedacht']",
+    "search_calendar:['📅 {Wer} schaut in den Kalender …','Kalender angesehen']","office_anleitung:['📖 {Wer} liest in der Anleitung des Office …','Anleitung gelesen']",
+    "deep:['Isabella está pensando más a fondo; puede tardar uno o dos minutos…','Pensado a fondo']","thinking:['Isabella está pensando…','Pensado']"])
     assert.ok(ai.includes(text),text);
   assert.match(ai,/onReset:options\.onTextReset,onProgress\}\);/);
-  // An unknown phase shows nothing (no prototype keys, no model text).
-  assert.match(ai,/Object\.prototype\.hasOwnProperty\.call\(progressText,phase\)/);
+  // An unknown phase or tool shows nothing (no prototype keys, no model text); «tool:» names a tool.
+  assert.match(ai,/const name=String\(phase\|\|''\),map=name\.startsWith\('tool:'\)\?toolText:progressText,key=name\.startsWith\('tool:'\)\?name\.slice\(5\):name;/);
+  assert.match(ai,/Object\.prototype\.hasOwnProperty\.call\(map,key\)/);
+  assert.match(ai,/options\.onProgress\?\.\(\{type:'status',phase:name,label:officeChat\?officeText\(text\):text,done:officeChat\?officeText\(done\):done\}\);/);
+});
+
+test('the server says at once that it has the message, then each model round and each tool by name',()=>{
+  const server=read('supabase/functions/isabella-chat/index.ts');
+  const turn=server.slice(server.indexOf('async function executeTurn('));
+  assert.match(turn,/if \(!message && !attachments\.length\) return json\(\{ error: "message_required" \}, 400\);\n(?:  \/\/[^\n]*\n)+  progress\?\.\("reading"\);/);
+  assert.match(turn,/progress\?\.\("thinking"\);\n    const modelRoundStartedAt=performance\.now\(\);/);
+  assert.match(turn,/usedTools\.push\(String\(call\.name\|\|""\)\);\n(?:      \/\/[^\n]*\n)+      progress\?\.\("tool:"\+String\(call\.name\|\|""\)\.replace\(\/\[\^a-z0-9_\]\/gi,""\)\.slice\(0,34\)\);/);
 });
