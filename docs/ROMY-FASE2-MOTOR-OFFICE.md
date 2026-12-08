@@ -6,6 +6,8 @@ Referencia: `docs/ROMY-MOTOR-ISABELLA-ENCARGO.md`, fases 2 y sección 4. Código
 
 Se incorpora `supabase/functions/_shared/office-terminplan.mjs`, lector exclusivamente de hitos de Terminpläne: primero resuelve `office_project_members` para el usuario autenticado, limita los planes y nombres a esa lista y transforma los milestones de manera acotada. `isabella-radar.mjs` añade `terminplan_fristen` solo en perfil `office` y distingue error de ausencia. `isabella-chat/index.ts` lo expone en `search_calendar` sin precargar proyectos completos. Con `window` no se ejecuta ninguna consulta de Office ni se modifica el payload. La atribución de responsables sigue obteniéndose del helper compartido `taskResponsibles`.
 
+Desde el 08.12.2026 (Office, Bauzeitenplan LPH 8): un plan con `state.project.entwurf===true` no aporta hitos, y un hito con `frist:false` es solo del plan (por ejemplo «Estrich belegreif»). Es la misma regla que las Fristen del Office.
+
 La versión exacta de código sincronizada por Office es `30451152a0a59bd9bd0243f35fb164f03147866d`. El manifiesto de Office contiene 95 archivos con hash de blob Git verificado; se excluyen Sofia, Thoughts, Lecturas, Feed, Ideas, generación de código de Window, Window MCP y push móvil. La sincronización posterior será a través de `scripts/sync-window.mjs` y del workflow manual `sync-window-engine.yml`, abriendo un PR desde un commit fijado, sin merge ni despliegue.
 
 ## Aceptación y aislamiento
