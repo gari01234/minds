@@ -26,10 +26,10 @@ test('the chat has no sheet any more: the sound wave starts the voice in the cha
 test('the voice module is loaded before the app and cached with the shell',()=>{
   const at=name=>html.indexOf(name);
   for(const file of ['./live/canonical.js?v=4','./live/transcript.js?v=1','./live/voice-chat.js?v=1']){
-    assert.ok(at(file)>at('./turn-integrity.js')&&at(file)<at('./app.js?v=152'),file);
+    assert.ok(at(file)>at('./turn-integrity.js')&&at(file)<at('./app.js?v=153'),file);
     assert.ok(sw.includes("'"+file+"'"),file);
   }
-  assert.match(sw,/isabella-shell-v209/);
+  assert.match(sw,/isabella-shell-v210/);
 });
 
 test('one bar where the message field is: state, mute, voice settings and «Beenden»; the audio is never a player',()=>{

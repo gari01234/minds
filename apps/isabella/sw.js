@@ -1,4 +1,4 @@
-const CACHE_NAME = 'isabella-shell-v209';
+const CACHE_NAME = 'isabella-shell-v210';
 const SHELL = [
   './',
   './index.html',
@@ -20,7 +20,7 @@ const SHELL = [
   './work-polish.css?v=1',
   './minds-unified-surface.css?v=2',
   './voice-output.css?v=6',
-  './chat-apple-finish.css?v=1',
+  './chat-apple-finish.css?v=2',
   './minds-detail-parity.css?v=1',
   './minds-sections-parity.css?v=1',
   './minds-calendar-shell.css?v=2',
@@ -41,10 +41,10 @@ const SHELL = [
     './calendar-plan.js?v=2',
   './day-layout.js?v=1',
 './voice-output.js?v=2',
-  './app.js?v=152',
+  './app.js?v=153',
   './work-team.js?v=1',
   './datei-vorbereitung.js?v=1',
-  './work.js?v=35',
+  './work.js?v=36',
   './ahora.js?v=1',
   './bandeja.js?v=1',
   './sync.js?v=pwa41',
@@ -54,7 +54,7 @@ const SHELL = [
   './time-plan.js?v=3',
   './chat-stream-recovery.js?v=1',
   './final-round.js?v=2',
-  './ai.js?v=64',
+  './ai.js?v=65',
   './ambient.js?v=2',
   './dashboard-model.js?v=5',
   './credit-model.js?v=1',

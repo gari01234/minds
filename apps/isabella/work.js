@@ -1280,17 +1280,35 @@ async function hydrateThreadArtifacts(root=document){
 }
 // Ephemeral transport/presentation state, never a persisted epistemic fact.
 const threadInFlight=new Set();
-let threadProgress={id:null,phase:'',label:''};
-function setThreadProgress(id,phase,label){
-  threadProgress={id,phase,label};
+// Visible steps (08.12.2026, Gari: «igual que en el Office»): under the current step one line with the finished steps of
+// this turn (at most four). The texts come from ai.js (label: now, done: finished), never from the model; «Leído» under
+// the question as soon as the server has it.
+let threadProgress={id:null,phase:'',label:'',steps:[],now:null};
+const threadStepsText=p=>(p.steps||[]).map(t=>'✓ '+t).join(' · ');
+function setThreadProgress(id,phase,label,done=''){
+  const before=threadProgress.id===id?threadProgress:{steps:[],now:null};
+  const keeps=phase==='saved'||phase==='thinking';
+  let steps=keeps?(before.steps||[]).slice():[];
+  const n=before.now;
+  if(keeps&&n&&n.label!==label&&n.done&&steps[steps.length-1]!==n.done)steps=[...steps,n.done].slice(-4);
+  threadProgress={id,phase,label,steps,now:keeps?{label,done:String(done||'')}:null};
   const node=$('#workThreadProgress');
   if(node&&activeThreadId===id){
     node.textContent=label;
     node.hidden=!label;
     node.dataset.phase=phase;
   }
+  const list=$('#workThreadSteps');
+  if(list&&activeThreadId===id){const t=threadStepsText(threadProgress);list.textContent=t;list.hidden=!t}
   const form=$('#workThreadForm');
   if(form&&activeThreadId===id)form.classList.toggle('is-busy',threadInFlight.has(id));
+}
+function threadRead(id){
+  if(activeThreadId!==id)return;
+  const questions=document.querySelectorAll('#workThreadLog .work-thread-message.user'),q=questions[questions.length-1];if(!q)return;
+  document.getElementById('workThreadRead')?.remove();
+  const r=document.createElement('div');r.id='workThreadRead';r.className='chat-read';r.textContent='Leído';
+  q.after(r);setTimeout(()=>{r.classList.add('is-gone');setTimeout(()=>r.remove(),400)},4000);
 }
 // Projektakte (German): the topic's Themenblatt as written by Claude through the Window connector.
 function akteDate(iso){const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+'.'+m[2]+'.'+m[1]:''}
@@ -1319,7 +1337,7 @@ async function renderThreadConversation(id){
     body.innerHTML=`<section class="work-thread-conversation">
       <header class="work-thread-head"><button data-thread-back class="text-btn">‹ Threads</button><div><strong>${esc(thread.title)}</strong><span>${esc(project.name)}</span></div><a class="work-thread-claude" href="${esc(claudeContinueUrl(thread))}" target="_blank" rel="noopener" title="Abrir este tema en Claude con el conector Window">Continuar en Claude</a><button data-thread-actions class="work-thread-head-more" aria-label="Opciones del Thread">•••</button></header>
       ${themenblattMarkup(thread)}<div class="work-thread-log" id="workThreadLog">${messages.map(threadMessageMarkup).join('')||'<div class="work-thread-empty">Este Thread está vacío. Empieza con la primera pregunta o tarea.</div>'}</div>
-      <div class="work-thread-compose-region"><div id="workThreadProgress" class="chat-activity work-thread-progress" role="status" aria-live="polite" data-phase="${esc(threadProgress.phase)}" ${threadProgress.id===thread.id&&threadProgress.label?'':'hidden'}>${threadProgress.id===thread.id?esc(threadProgress.label):''}</div><form class="work-thread-composer ${threadInFlight.has(thread.id)?'is-busy':''}" id="workThreadForm"><textarea id="workThreadInput" rows="1" placeholder="Preguntar en ${esc(thread.title)}…"></textarea><button class="send" aria-label="Enviar"><svg class="chat-ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></form></div>
+      <div class="work-thread-compose-region"><div id="workThreadProgress" class="chat-activity work-thread-progress" role="status" aria-live="polite" data-phase="${esc(threadProgress.phase)}" ${threadProgress.id===thread.id&&threadProgress.label?'':'hidden'}>${threadProgress.id===thread.id?esc(threadProgress.label):''}</div><div id="workThreadSteps" class="work-thread-steps" aria-label="Pasos hechos" ${threadProgress.id===thread.id&&threadStepsText(threadProgress)?'':'hidden'}>${threadProgress.id===thread.id?esc(threadStepsText(threadProgress)):''}</div><form class="work-thread-composer ${threadInFlight.has(thread.id)?'is-busy':''}" id="workThreadForm"><textarea id="workThreadInput" rows="1" placeholder="Preguntar en ${esc(thread.title)}…"></textarea><button class="send" aria-label="Enviar"><svg class="chat-ui-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></form></div>
     </section>`;
     $('[data-thread-back]').onclick=()=>{activeThreadId=null;void renderThreads()};
     $('[data-thread-actions]').onclick=()=>openThreadActions(thread);
@@ -1354,18 +1372,17 @@ async function sendThreadMessage(thread,overrideMessage=null){
   const input=$('#workThreadInput'),message=String(overrideMessage??input?.value??'').trim();if(!message)return;
   threadInFlight.add(thread.id);
   if(input){input.disabled=true;if(overrideMessage===null)input.value=''}
-  setThreadProgress(thread.id,'sending','Enviando mensaje a MINDS…');
+  setThreadProgress(thread.id,'sending','📨 Enviando mensaje…');
   try{
     const cid=await ensureThreadConversation(thread);
     await persistThreadMessage(cid,'user',message);
-    setThreadProgress(thread.id,'saved','Mensaje guardado en MINDS.');
+    setThreadProgress(thread.id,'saved','💾 Mensaje guardado.','Mensaje guardado');
     if(activeThreadId===thread.id&&view==='threads')await renderThreadConversation(thread.id);
-    setThreadProgress(thread.id,'thinking','Isabella está revisando el contexto del proyecto…');
     const state=window.ISABELLA_APP?.getState?.()||{};
     const result=await window.ISABELLA_AI.ask(message,state,{
       workThread:{id:thread.id,project:project.name},
-      onProgress:event=>{if(event?.label)setThreadProgress(thread.id,'thinking',String(event.label))},
-      onTextDelta:()=>setThreadProgress(thread.id,'thinking','Isabella está escribiendo…')
+      onProgress:event=>{if(event?.phase==='reading')threadRead(thread.id);if(event?.label)setThreadProgress(thread.id,'thinking',String(event.label),event.done)},
+      onTextDelta:()=>setThreadProgress(thread.id,'thinking','✍️ Isabella está escribiendo…','Respuesta escrita')
     });
     const reply=String(result?.reply||result?.streamed_text||'').trim();
     setThreadProgress(thread.id,'saving','Guardando la respuesta…');

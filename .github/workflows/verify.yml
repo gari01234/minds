@@ -162,6 +162,8 @@ jobs:
         run: node tests/browser-unified-chat-work.cjs
       - name: Verify final Chat calendar, panels and controls in Chromium
         run: node tests/browser-chat-apple-finish.cjs
+      - name: Visible steps and «Leído» in the chat (08.12.2026)
+        run: node tests/browser-pasos-visibles.cjs
 
   window-sandbox:
     name: Window credential-free test sandbox

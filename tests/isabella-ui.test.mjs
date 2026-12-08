@@ -623,10 +623,10 @@ test('Build 41 exposes the new situational/productive architecture and fresh PWA
   assert.ok(shell.includes('MINDS · TRABAJO'));
   assert.ok(index.includes('app.css?v=70'));
   assert.ok(index.includes('shell.js?v=113'));
-  assert.ok(index.includes('app.js?v=152'));
+  assert.ok(index.includes('app.js?v=153'));
   assert.ok(index.includes('sync.js?v=pwa41'));
-  assert.ok(index.includes('ai.js?v=64'));
-  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v209'"));
+  assert.ok(index.includes('ai.js?v=65'));
+  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v210'"));
 });
 
 test('Build 41 Ideas transition from proposals into production and durable artifacts',()=>{
@@ -736,7 +736,7 @@ test('Build 46 adds Work as a private Desktop plus Planner surface',()=>{
   assert.ok(shell.includes('data-work-view="planner"'));
   assert.ok(app.includes("const WINDOW_SECTIONS=['assistant','feed','bandeja','ideas','work','calendar','readings','thoughts']"));
   assert.ok(app.includes("window.MINDS_WORK?.render?.()"));
-  assert.ok(index.includes('work.js?v=35'));
+  assert.ok(index.includes('work.js?v=36'));
   assert.ok(work.includes("storage.from('minds-work').upload"));
   assert.ok(work.includes("from('minds_work_folders')"));
   assert.ok(work.includes("from('minds_work_buckets')"));
