@@ -37,6 +37,9 @@ test('the tool: an Office tool, read only, the guides of the Office; the rules s
   assert.match(OFFICE_TOOL_RULES,/«So arbeitet das Office» \(seite system\) explica cómo se conectan las herramientas/);
   assert.match(OFFICE_TOOL_RULES,/Antes de proponer algo que toca varias herramientas, lee cómo se conectan/);
   assert.match(OFFICE_TOOL_RULES,/no expliques el Office de memoria/);
+  // The guides are German: a question in Spanish finds the Spanish connector notes instead (seen 20.12.2026).
+  assert.match(OFFICE_TOOL_RULES,/busca con las palabras alemanas del Office: las guías están en alemán/);
+  assert.match(t.parameters.properties.frage.description,/^What to look up, in German words as the Office uses them/);
   assert.match(OFFICE_TOOL_RULES,/trabaja el contenido como una colega del despacho: propón, redacta y calcula, no te limites a describir\./);
   const chat=read('supabase/functions/isabella-chat/index.ts');
   assert.match(chat,/read_project_list:"allow",office_anleitung:"allow",/);
