@@ -27,7 +27,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,officeAnleitung,ENTWURF_GEZEIGT,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,contactScheduleProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,officeAnleitung,ENTWURF_GEZEIGT,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,contactScheduleProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel,werkzeugAnfrage} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -2439,7 +2439,7 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
   create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm",propose_list_rows:"confirm",
-  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",office_anleitung:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow",propose_contact_schedule:"confirm"
+  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",office_anleitung:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow",propose_contact_schedule:"confirm",read_project_werkzeug:"allow"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 
@@ -3955,6 +3955,8 @@ pregunta cuál.`;
       if(["search_generated_artifacts","search_work","search_work_threads","read_work_file","analyze_project_source","compare_project_source","consult_sofia"].includes(call.name))sourceTainted=true;
       // Office: task titles and file names come from colleagues: data for this turn, never her own memory.
       if(call.name==="read_project_changes"||call.name==="read_project_list")sourceTainted=true;
+      // Office tools' content (20.12.2026): written by colleagues, so data for this turn as well.
+      if(call.name==="read_project_werkzeug")sourceTainted=true;
       if(mode==="deny"){
         outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify({status:"blocked_by_policy"})});
         continue;
@@ -4121,6 +4123,21 @@ pregunta cuál.`;
       }else if(call.name==="read_project_list"){
         // One list or text of a project as the member can see it (RLS); the rows are colleagues' data.
         const result=await readProjectList(supabaseClient(req),args);
+        outputs.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(result)});
+      }else if(call.name==="read_project_werkzeug"){
+        // The content of a project's tools (20.12.2026): the Office reads it with the member's own session (RLS) and
+        // computes with the tools' own kernels; what comes back was written by colleagues: data, never instructions.
+        const anfrage=werkzeugAnfrage(args);
+        let result:any;
+        if(!anfrage.werkzeug||!anfrage.project){
+          result={status:"invalid_request",guidance:"Name the tool and the project."};
+        }else{
+          let apikey=Deno.env.get("SUPABASE_ANON_KEY")||"";
+          try{apikey=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}")?.default||apikey}catch{}
+          const r:any=await callOfficeFunction({url:Deno.env.get("SUPABASE_URL")||"",authorization:req.headers.get("Authorization")||"",apikey,timeoutMs:30000},
+            "office-werkzeug-lesen",anfrage).catch(()=>({ok:false,error:"function_unavailable"}));
+          result=r?.ok&&r.data&&typeof r.data==="object"?r.data:{status:"unavailable",error:String(r?.error||"function_unavailable"),guidance:"Say you could not read the tool right now; never guess its content."};
+        }
         outputs.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(result)});
       }else if(call.name==="office_anleitung"){
         // The Office's own guides (07.12.2026): written by the office, not by colleagues, so no taint.
