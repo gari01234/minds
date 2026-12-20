@@ -32,3 +32,17 @@ Gari (07.12.2026): «Súbelos de OpenAI Terra medio a alto» y «si le pregunto 
 
 ## En el Office
 Se copia con `scripts/sync-window.mjs` del repo de la oficina y se publica `isabella-chat`.
+
+## 3. Todas las guías, con la lista del propio Office (20.12.2026)
+Gari (20.12.2026): «Agnes debería (¡) poder leer todos los Anleitungen que hay … debe de saber mejor que nadie cómo funciona todo el sistema de Office».
+- La lista de guías la lleva el Office: `anleitungen.json` en la raíz de su web. Una guía nueva del Office se lee sin tocar el motor.
+- `officeAnleitungen()` la lee con caché de 10 minutos. Cada entrada se comprueba (`anleitungenAusListe`):
+  - id de 2 a 40 letras minúsculas, cifras o guiones, sin repetir;
+  - título obligatorio, hasta 120 caracteres;
+  - ruta relativa en la web del Office, `.html` o `.md`, sin `..`, sin archivos ocultos;
+  - como mucho 80 entradas.
+- Si la lista no se puede leer (red, 404, JSON roto o nada válido), vale la lista fija del motor (`OFFICE_ANLEITUNGEN`, hoy 24 guías). Se intenta de nuevo al minuto.
+- `seite` ya no es un enum: cualquier id de la lista. Un id desconocido devuelve los ids de la lista.
+- Nueva en la lista: «So arbeitet das Office» (`seite: system`). Explica cómo se conectan las herramientas, qué corre solo y qué no hace todavía el Office. La regla «OFFICE · ANLEITUNG» manda leerla antes de proponer algo que toca varias herramientas.
+- Los códigos de todas las bibliotecas cuentan como código exacto: `L5.GRL.1-02`, `L5.A5.AUS-02`, `L6.VTP.1-03`.
+- Pruebas: `tests/office-anleitung.test.mjs`. Comprueban la lista (entradas buenas y malas), la lectura con la lista del Office, la lista fija y su reintento, y los códigos de LPH 5 y LPH 6–7.
