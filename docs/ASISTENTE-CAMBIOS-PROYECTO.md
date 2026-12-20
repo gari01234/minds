@@ -67,3 +67,10 @@ Esto solo existe en el perfil `office`. Window no ve la herramienta, y su mensaj
   - Lo que la IA de la Kostenberechnung cambia tras «Prüfen und übernehmen» se guarda con `office_kosten_ki_speichern` y queda como `ki`, con la petición, igual que el Terminplan. La IA trabaja como el asistente de la persona (nombre, «du», forma de trabajar; `_office/assistent-identitaet.mjs` en el Office).
   - Productos del proyecto (`office_produkt_verwendungen`): vorgesehen, Status (vorgeschlagen → bemustert → freigegeben …), Code, Räume, Menge o Notiz cambiados, quitado; con el nombre del producto y del fabricante.
 - **Las otras listas:** siguen con el especialista de Projektdokumente.
+
+## Vergaben con área propia (20.12.2026)
+Gari (20.12.2026): «hazlo como propones» (pestaña «Vergabe» en Work y un área propia «Vergabe» en el Verlauf del proyecto).
+- `read_project_changes` acepta `area: "vergabe"`. Las líneas dicen «Vergabe», y varias juntas se cuentan como «Vergaben».
+- Un cambio de una Vergabe se lee como en la Kostenberechnung: «Vergabe Fenster: Angebote»: Menge 0 → 4, o el Vorschlag nuevo con su estado.
+- Hasta ahora la base de datos las escribía como «kosten», y se leían como «Kostenberechnung». El cambio de la base de datos llega con el PR del Office.
+- Prueba: `tests/office-cambios-proyecto.test.mjs`.

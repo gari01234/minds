@@ -49,7 +49,8 @@ test('reading what changed is an Office tool, allowed without a card, read with 
   const tool=OFFICE_TOOLS.find(t=>t.name==='read_project_changes');
   assert.ok(tool&&OFFICE_TOOL_NAMES.has('read_project_changes'),'Window refuses it like the other Office tools');
   // 29.11.2026: also the Kostenberechnung and the products of a project.
-  assert.deepEqual(tool.parameters.properties.area.enum,['planner','terminplan','liste','desktop','kosten','produkte']);
+  // 20.12.2026: the Vergaben have their own area.
+  assert.deepEqual(tool.parameters.properties.area.enum,['planner','terminplan','liste','desktop','kosten','vergabe','produkte']);
   assert.equal(tool.parameters.required,undefined,'everything is optional');
   assert.match(OFFICE_TOOL_RULES,/OFFICE · CAMBIOS: read_project_changes/);
   assert.match(OFFICE_TOOL_RULES,/antes de proponer un cambio en un proyecto/);
@@ -200,5 +201,21 @@ test('Kostenberechnung and products read as German lines; a checked AI change na
   assert.equal(formatEreignis({...at,wer:'a',quelle:'person',bereich:'produkte',art:'neu',anzahl:3,titel:'Parkett Eiche · Bauwerk',
     details:{weitere:['Fliese Grau · Agrob','Putz Weiß · Knauf']}},labels),
     '29.11., 11:00 · 2601 Bernried · Produkte · Antonia: 3 Produkte neu: «Parkett Eiche · Bauwerk», «Fliese Grau · Agrob», «Putz Weiß · Knauf»');
-  assert.match(OFFICE_TOOL_RULES,/Kostenberechnung, productos del proyecto/);
+  assert.match(OFFICE_TOOL_RULES,/Kostenberechnung, Vergaben, productos del proyecto/);
+});
+
+// 20.12.2026 (Gari: «hazlo como propones»): the Vergaben of a project have their own area «vergabe» (until then they were
+// written as «kosten» and read as «Kostenberechnung»). The database writes them like the Kostenberechnung: Positionen,
+// Angebote (menge) and the proposal (status).
+test('Vergaben read as their own area: offers, positions and the proposal, a new Vergabe',()=>{
+  const labels={projects:{p:'T-01 Testhaus'},people:{u:'Ich',m:'Mia'},me:'u'};
+  const at={updated_at:'2026-12-20T10:00:00Z',project_id:'p'};
+  assert.equal(formatEreignis({...at,wer:'m',quelle:'person',bereich:'vergabe',art:'geaendert',titel:'Vergabe Fenster',details:{
+    angebote:{name:'Vergabe Fenster: Angebote',alt:{menge:0},neu:{menge:4}},
+    vorschlag:{name:'Vergabe Fenster: Vorschlag',alt:null,neu:{status:'Firma A'}}}},labels),
+    '20.12., 11:00 · T-01 Testhaus · Vergabe · Mia: «Vergabe Fenster: Angebote»: Menge 0 → 4; «Vergabe Fenster: Vorschlag» neu (Stand Firma A)');
+  assert.equal(formatEreignis({...at,wer:'m',quelle:'person',bereich:'vergabe',art:'neu',titel:'Vergabe Fenster',details:{}},labels),
+    '20.12., 11:00 · T-01 Testhaus · Vergabe · Mia: «Vergabe Fenster» neu');
+  assert.equal(formatEreignis({...at,wer:'m',quelle:'person',bereich:'vergabe',art:'neu',anzahl:2,titel:'Vergabe Fenster',details:{weitere:['Vergabe Türen']}},labels),
+    '20.12., 11:00 · T-01 Testhaus · Vergabe · Mia: 2 Vergaben neu: «Vergabe Fenster», «Vergabe Türen»');
 });
