@@ -44,5 +44,5 @@ Gari (20.12.2026): «Agnes debería (¡) poder leer todos los Anleitungen que ha
 - Si la lista no se puede leer (red, 404, JSON roto o nada válido), vale la lista fija del motor (`OFFICE_ANLEITUNGEN`, hoy 24 guías). Se intenta de nuevo al minuto.
 - `seite` ya no es un enum: cualquier id de la lista. Un id desconocido devuelve los ids de la lista.
 - Nueva en la lista: «So arbeitet das Office» (`seite: system`). Explica cómo se conectan las herramientas, qué corre solo y qué no hace todavía el Office. La regla «OFFICE · ANLEITUNG» manda leerla antes de proponer algo que toca varias herramientas.
-- Los códigos de todas las bibliotecas cuentan como código exacto: `L5.GRL.1-02`, `L5.A5.AUS-02`, `L67.VTP.1-03`.
+- Los códigos de todas las bibliotecas cuentan como código exacto: `L5.GRL.1-02`, `L5.A5.AUS-02`, `L6.VTP.1-03`.
 - Pruebas: `tests/office-anleitung.test.mjs`. Comprueban la lista (entradas buenas y malas), la lectura con la lista del Office, la lista fija y su reintento, y los códigos de LPH 5 y LPH 6–7.

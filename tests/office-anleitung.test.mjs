@@ -161,9 +161,9 @@ test('codes of every library: LPH 5 and LPH 6–7, also the codes of an Abgabe (
   const LPH5=`<h3 id="codes">Codes lesen</h3><p>L5 ist die Leistungsphase.</p>
 <article class="pl-karte" id="L5.A5.AUS"><h4>L5.A5.AUS · Ausführungsstand übergeben</h4><ol><li id="L5.A5.AUS-02">02 Prüfstand an den Auftraggeber</li></ol></article>
 <article class="pl-karte" id="L5.GRL.1"><h4>L5.GRL.1 · Grundlagenvermerk</h4><ol><li id="L5.GRL.1-02">02 Baugenehmigung liegt vor</li></ol></article>
-<article class="pl-karte" id="L67.VTP.1"><h4>L67.VTP.1 · Vergabeterminplan</h4><ol><li id="L67.VTP.1-03">03 Bindefristen eingetragen</li></ol></article>`;
+<article class="pl-karte" id="L6.VTP.1"><h4>L6.VTP.1 · Vergabeterminplan</h4><ol><li id="L6.VTP.1-03">03 Bindefristen eingetragen</li></ol></article>`;
   const a=anleitungAbschnitte(LPH5,S);
   assert.deepEqual(anleitungSuchen(a,'Hilf mir mit L5.A5.AUS-02',{max:2}).map(x=>x.titel),['L5.A5.AUS-02','L5.A5.AUS']);
   assert.equal(anleitungSuchen(a,'Was heißt L5.GRL.1-02?',{max:1})[0].link,'https://tbarchitekten.github.io/planner-lph5-hilfe.html#L5.GRL.1-02');
-  assert.equal(anleitungSuchen(a,'L67.VTP.1-03',{max:1})[0].titel,'L67.VTP.1-03');
+  assert.equal(anleitungSuchen(a,'L6.VTP.1-03',{max:1})[0].titel,'L6.VTP.1-03');
 });
