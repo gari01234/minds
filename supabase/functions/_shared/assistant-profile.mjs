@@ -122,6 +122,24 @@ export async function profileOwnerForUser(sb, userId, profile = "window") {
   const who = await profileAssistantForUser(sb, userId, p);
   return profileFirstName(who.callme) || first;
 }
+// What the assistant keeps about a person overnight (the night's review of the day's conversation: what matters to them,
+// how they said they were, what to ask about later) needs that person's own yes in the Office (Gari, 23.12.2026: each
+// colleague switches it on for themselves instead of finding it on). It is value.personalEnabled of their preference
+// 'assistant', set in «Mein Assistent», with the moment of the yes (personalSince): what was said before it stays unread.
+// Window has one owner, who asked for it: always on. No yes, or no answer: off (null). Returns that moment, or "".
+/** @param {any} sb @param {string|null|undefined} userId @param {ProfileRef} [profile] @returns {Promise<string|null>} */
+export async function profilePersonalSince(sb, userId, profile = "window") {
+  const p = typeof profile === "string" ? resolveAssistantProfile(profile) : profile;
+  if (!p.multi_user) return "";
+  if (!sb || !userId) return null;
+  try {
+    const r = await sb.from("isabella_preferences").select("value").eq("user_id", userId)
+      .eq("preference_key", "assistant").maybeSingle();
+    const v = r?.error ? null : r?.data?.value;
+    if (v?.personalEnabled !== true) return null;
+    return Number.isFinite(Date.parse(v.personalSince)) ? String(v.personalSince) : "";
+  } catch { return null; }
+}
 /** @param {string} text @param {ProfileRef} [profile] @param {string|null} [owner]
  * @param {string|{name?:string,nickname?:string|null}|null} [assistant] the member's name for the assistant */
 export function profileInstructions(text, profile = "window", owner = null, assistant = null) {
