@@ -54,3 +54,10 @@ test("source version, owner scoping and no raw-text telemetry are enforced in ru
   assert.match(src,/call.name==="browse_work_sources"/);
   assert.match(src,/workSourceAdmission\("tool_browse_work_sources"/);
 });
+test("Window reads the own files; in the Office a project's files belong to its team (row-level security decides)",()=>{
+  const src=readFileSync(new URL("../supabase/functions/isabella-chat/index.ts",import.meta.url),"utf8");
+  const fn=src.slice(src.indexOf("async function browseWorkSources"),src.indexOf("async function compareProjectSource"));
+  assert.match(fn,/const own=\(q:any\)=>resolveAssistantProfile\(Deno\.env\.get\("ASSISTANT_PROFILE"\)\|\|"window"\)\.multi_user\?q:q\.eq\("user_id",user\.id\);/);
+  // Every query of the function goes through it, none filters on its own or skips it.
+  assert.equal((fn.match(/sb\.from\("/g)||[]).length,6);assert.equal((fn.match(/own\(sb\.from\("/g)||[]).length,6);assert.equal((fn.match(/eq\("user_id"/g)||[]).length,1);
+});
