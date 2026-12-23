@@ -99,7 +99,7 @@ test('the Desktop upload uses the preparation, stores its metadata and shows its
 test('the engine reads an IFC only through its extract and never downloads the model',()=>{
   const core=read('supabase/functions/_shared/work-ingest-core.ts');
   assert.match(core,/if\(ext==="ifc"&&!ifcAuszug\)return \{status:"waiting_parser",reason:"needs_ifc_auszug"/);
-  assert.match(core,/if\(file\.size_bytes>fileMax&&!ifcAuszug\)/);
+  assert.match(core,/if\(file\.size_bytes>fileMax&&!ifcAuszug&&!gelesen\)/);
   assert.match(core,/bytes=new TextEncoder\(\)\.encode\(ifcAuszug\)/);
   assert.match(core,/extractor:"ifc-auszug"/);
   const mat=read('supabase/functions/_shared/work-source-materialize.ts');

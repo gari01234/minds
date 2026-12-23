@@ -12,7 +12,8 @@ Gari: «que la IA lea planos, imágenes, modelos y archivos grandes del Desktop 
 | HEIC/HEIF (iPhone) | Der Browser wandelt beim Hochladen in JPEG um (Safari kann das; Chrome/Edge unter Windows nicht – dann bleibt das Original und ein Hinweis erscheint). | `apps/isabella/datei-vorbereitung.js` |
 | IFC (jede Größe) | Der Browser liest das Modell beim Hochladen und legt einen **Modellauszug** in `metadata.ifc_auszug` (Projekt, Geschosse mit Höhen, Räume mit Flächen aus den Mengen, Bauteile pro Geschoss, Fenster- und Türtypen, Materialien; höchstens 40 000 Zeichen). Die Engine liest nur den Auszug, nie das Modell. Geometrie wird nicht ausgewertet. | `datei-vorbereitung.js`, `work-ingest-core.ts` |
 | DWG, PLN, RVT, SKP, 3DM, DXF | Kein Leser. Beim Hochladen erscheint der Hinweis, die Pläne zusätzlich als PDF oder das Modell als IFC abzulegen. | `datei-vorbereitung.js` |
-| PDF über 48 MB | Weiterhin `needs_larger_worker`. Offen: Docling-Server oder Teilen im Browser (Entscheidung Gari). | |
+| Text aus dem Browser (23.12.2026) | Hat der Browser eines Teammitglieds den Text schon aus der Datei genommen (Extractor `browser-…`, `gespeicherterText`), wird sie weder geladen noch noch einmal gelesen, egal wie groß; es folgen nur die Claims. Im Office füllt das `app/datei-lesen.js`; in Window gibt es noch keinen solchen Leser. | `work-lesefassung.mjs`, `work-ingest-core.ts` |
+| PDF über 48 MB | Ohne Text aus dem Browser weiterhin `needs_larger_worker`. | |
 
 ## Wie die Lesefassung gespeichert wird
 
@@ -33,5 +34,7 @@ Gari: «que la IA lea planos, imágenes, modelos y archivos grandes del Desktop 
 - Seitenangaben der Lesefassung sind ungeprüft (das Modell hat die Seite gelesen, niemand hat sie extrahiert); deshalb nie `complete_text`.
 - Maße und Flächen in Plänen gibt das Modell nur wieder, wenn sie lesbar beschriftet sind; es rechnet und schätzt nicht.
 - Der IFC-Auszug kennt nur, was das Modell als Attribute und Mengen mitliefert.
+
+- Ist der Text schon da und scheitern nur die Claims, bleibt die Datei lesbar (`indexed`), nicht «failed».
 
 Tests: `tests/work-lesefassung.test.mjs`, `tests/datei-vorbereitung.test.mjs`.

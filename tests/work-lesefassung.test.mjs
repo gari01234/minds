@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {lesefassungTyp,lesefassungMoeglich,lesefassungAnfrage,erstelleLesefassung,LESEFASSUNG_MAX,LESEFASSUNG_INLINE_MAX,LESEFASSUNG_ANWEISUNG} from '../supabase/functions/_shared/work-lesefassung.mjs';
+import {lesefassungTyp,lesefassungMoeglich,lesefassungAnfrage,erstelleLesefassung,gespeicherterText,segmenteAlsText,LESEFASSUNG_MAX,LESEFASSUNG_INLINE_MAX,LESEFASSUNG_ANWEISUNG} from '../supabase/functions/_shared/work-lesefassung.mjs';
 import {fromLesefassung} from '../supabase/functions/_shared/work-text-segments.mjs';
 
 const read=p=>readFileSync(p,'utf8');
@@ -71,7 +71,7 @@ test('the ingest uses the reading only without Docling, reads a version once, fa
   const core=read('supabase/functions/_shared/work-ingest-core.ts');
   assert.match(core,/const lesen=!isDoclingConfigured\(\)&&lesefassungMoeglich\(/);
   assert.match(core,/disabled:Deno\.env\.get\("WORK_LESEFASSUNG"\)==="off"/);
-  assert.match(core,/if\(file\.size_bytes>providerMax&&!isDoclingConfigured\(\)&&!lesen&&!ifcAuszug\)/);
+  assert.match(core,/if\(file\.size_bytes>providerMax&&!isDoclingConfigured\(\)&&!lesen&&!ifcAuszug&&!gelesen\)/);
   assert.match(core,/minds_work_source_text_receipts"\)\s*\n?\s*\.select\("id,extractor"\)/);
   assert.match(core,/startsWith\("openai-lesefassung"\)/,'a retry reuses the stored reading');
   assert.match(core,/if\(file\.size_bytes>providerMax\)return \{status:"waiting_parser",reason:"lesefassung_failed"/);
@@ -81,4 +81,25 @@ test('the ingest uses the reading only without Docling, reads a version once, fa
   const mat=read('supabase/functions/_shared/work-source-materialize.ts');
   assert.match(mat,/reading\?fromLesefassung\(converted\.markdown/);
   assert.match(mat,/"openai-lesefassung:"/);
+});
+
+test('text a browser already took from the file is reused whatever the size: no download, no second reading, only claims (23.12.2026)',async()=>{
+  const rows=[{segment_kind:'page_text',locator:{page:1,verified:true},content:'Grundriss EG'},{segment_kind:'page_text',locator:{page:1,verified:true},content:'Wohnen 45,30 m²'},
+    {segment_kind:'page_text',locator:{page:2,verified:true},content:'Schnitt A-A'}];
+  assert.equal(segmenteAlsText(rows),'## Seite 1\nGrundriss EG\n\nWohnen 45,30 m²\n\n## Seite 2\nSchnitt A-A');
+  const fragen=[],sb=(beleg,fehler=null)=>({from(tabelle){const f={tabelle,wo:[]};fragen.push(f);const q={select:()=>q,eq:(k,v)=>{f.wo.push([k,v]);return q},like:(k,v)=>{f.wo.push([k,v]);return q},order:()=>q,
+    limit:()=>tabelle==='minds_work_source_segments'?Promise.resolve({data:rows,error:null}):q,maybeSingle:async()=>({data:beleg,error:fehler})};return q}});
+  const beleg={source_version:'a'.repeat(64),coverage:'complete_text',segment_count:3,locator_class:'pdf_page',extractor:'browser-pdf-text-1'};
+  const g=await gespeicherterText(sb(beleg),{id:'f1'});
+  assert.deepEqual(g.beleg,beleg);assert.match(g.markdown,/^## Seite 1\nGrundriss EG/);
+  assert.deepEqual(fragen[0].wo,[['file_id','f1'],['extractor','browser-%']]);assert.deepEqual(fragen[1].wo,[['file_id','f1'],['source_version','a'.repeat(64)]]);
+  assert.equal(await gespeicherterText(sb(null),{id:'f1'}),null);
+  await assert.rejects(gespeicherterText(sb(null,{message:'x'}),{id:'f1'}),/source_text_receipt_check_failed/);
+  const core=read('supabase/functions/_shared/work-ingest-core.ts');
+  assert.match(core,/const gelesen:any=ifcAuszug\|\|job\.docling_task_id\?null:await gespeicherterText\(sb,file\);/);
+  assert.match(core,/if\(file\.size_bytes>fileMax&&!ifcAuszug&&!gelesen\)/,'no size limit for a text that is already there');
+  assert.match(core,/\}else if\(!gelesen\)\{\n    if\(job\.docling_task_id\)/,'the original is not downloaded');
+  assert.match(core,/"TEXT OF THE SOURCE FILE"/);
+  // Fails the claims step, the file stays readable: its text is there.
+  assert.match(read('supabase/functions/isabella-work-ingest-runner/index.ts'),/:readable\?\{updated_at:now\}:\{index_status:terminalStatus,updated_at:now\};/);
 });

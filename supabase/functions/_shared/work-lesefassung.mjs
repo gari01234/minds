@@ -47,6 +47,32 @@ export function lesefassungAnfrage({ model, typ, name, ext, dataUrl = null, url 
   };
 }
 
+/* Stored segments as one text again, each page under its heading. */
+export function segmenteAlsText(rows) {
+  let page = 0;
+  return (Array.isArray(rows) ? rows : []).map((r) => {
+    const n = Number(r?.locator?.page) || 0, kopf = r?.segment_kind === "page_text" && n && n !== page ? "## Seite " + n + "\n" : "";
+    if (n) page = n;
+    return kopf + String(r?.content || "");
+  }).join("\n\n").trim();
+}
+
+/* The text somebody's browser already took from the file (extractor "browser-…", TBA Office, 23.12.2026): complete and
+ * with the pages of the file itself. Such a file is neither downloaded nor read again, whatever its size; only the
+ * claims follow. Returns null when there is none. */
+export async function gespeicherterText(sb, file) {
+  const { data: beleg, error } = await sb.from("minds_work_source_text_receipts")
+    .select("source_version,coverage,segment_count,locator_class,extractor").eq("file_id", file.id)
+    .like("extractor", "browser-%").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error("source_text_receipt_check_failed");
+  if (!beleg) return null;
+  const { data: rows, error: rowsError } = await sb.from("minds_work_source_segments").select("segment_kind,locator,content")
+    .eq("file_id", file.id).eq("source_version", beleg.source_version).order("segment_no", { ascending: true }).limit(250);
+  if (rowsError) throw new Error("source_segments_read_failed");
+  const markdown = segmenteAlsText(rows);
+  return markdown ? { beleg, markdown } : null;
+}
+
 function ausgabeText(response) {
   return (Array.isArray(response?.output) ? response.output : []).filter((x) => x?.type === "message")
     .flatMap((x) => (Array.isArray(x.content) ? x.content : [])).filter((c) => c?.type === "output_text")
