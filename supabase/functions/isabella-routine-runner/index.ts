@@ -8,6 +8,7 @@ import {isabellaRoutineInstructions} from "../_shared/isabella-core.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {workRadar} from "../_shared/isabella-radar.mjs";
 import {taskResponsibles,responsibleField} from "../_shared/task-responsibles.mjs";
+import {ownTasks} from "../_shared/own-tasks.mjs";
 import {promptComponentSizes} from "../_shared/light-conversation-context.mjs";
 import {resolveAssistantProfile,profileOwnerForUser,profileInstructions,personaText,profileAssistantForUser,OFFICE_RELATIONSHIP_POLICY} from "../_shared/assistant-profile.mjs";
 
@@ -132,7 +133,7 @@ Deno.serve(async(req:Request)=>{
       const radarPending=workRadar(sb,{userId:routine.user_id,tz});
       const contextQueries=await Promise.all([
         sb.from("isabella_events").select("title,starts_at,ends_at,all_day,notes").eq("user_id",routine.user_id).gte("starts_at",eventsFrom).lte("starts_at",eventsTo).order("starts_at",{ascending:true}).limit(40),
-        sb.from("isabella_tasks").select("id,title,due_date,start_date,completed_at,archived_at,reminder_time,notes,assignee,assignee_person_id").eq("user_id",routine.user_id).gte("due_date",today).or(`due_date.lte.${until},start_date.lte.${until}`).is("archived_at",null).order("due_date",{ascending:true}).limit(50),
+        ownTasks(sb,routine.user_id,assistantProfile,"id,title,due_date,start_date,completed_at,archived_at,reminder_time,notes,assignee,assignee_person_id",(q:any)=>q.gte("due_date",today).or(`due_date.lte.${until},start_date.lte.${until}`).is("archived_at",null).order("due_date",{ascending:true}),50),
         sb.from("isabella_memories").select("kind,content,updated_at").eq("user_id",routine.user_id).eq("status","active").order("updated_at",{ascending:false}).limit(16),
         sb.from("conversations").select("id").eq("user_id",routine.user_id).eq("app_scope","isabella").order("updated_at",{ascending:false}).limit(1),
         sb.from("isabella_preferences").select("value").eq("user_id",routine.user_id).eq("preference_key","feed").maybeSingle(),
@@ -163,10 +164,10 @@ Deno.serve(async(req:Request)=>{
       // Hours already local (Europe/Berlin or the routine's zone); the model never converts UTC itself.
       const events=(rawEvents||[]).map((e:any)=>localEventView(e,tz));
       // Still open from before today: part of today's brief (like Isabella's chat and Romy, 07.11.2026).
-      const overdueRows=checked(await sb.from("isabella_tasks").select("id,title,due_date,start_date,reminder_time,notes,assignee,assignee_person_id").eq("user_id",routine.user_id)
-        .is("completed_at",null).is("archived_at",null).lt("due_date",today).order("due_date",{ascending:true}).limit(20),"routine_overdue")||[];
+      const overdueRows=checked(await ownTasks(sb,routine.user_id,assistantProfile,"id,title,due_date,start_date,reminder_time,notes,assignee,assignee_person_id",(q:any)=>q
+        .is("completed_at",null).is("archived_at",null).lt("due_date",today).order("due_date",{ascending:true}),20),"routine_overdue")||[];
       // Who carries each task (Work team), so the brief does not present the team's work as Gari's (08.11.2026).
-      const responsibles=await taskResponsibles(sb,[...(rawTasks||[]),...overdueRows],{userId:routine.user_id});
+      const responsibles=await taskResponsibles(sb,[...(rawTasks||[]),...overdueRows],assistantProfile.multi_user?{}:{userId:routine.user_id});
       const strip=(x:any)=>{const {id:_id,assignee:_a,assignee_person_id:_p,...rest}=x;return {...rest,...responsibleField(responsibles,x)}};
       const overdue=overdueRows.map(strip);
       // Multi-day tasks already running today are part of today's agenda.

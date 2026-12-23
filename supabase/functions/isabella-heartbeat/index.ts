@@ -9,6 +9,7 @@ import {presencePusher} from "../_shared/presence-push.ts";
 import {dreamDue} from "../_shared/isabella-dream.mjs";
 import {relationshipPolicy} from "../_shared/relationship-policy.ts";
 import {resolveAssistantProfile,profileRelationshipPolicy,profileOwnerForUser} from "../_shared/assistant-profile.mjs";
+import {ownTasks} from "../_shared/own-tasks.mjs";
 
 function json(data:unknown,status=200){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8"}})}
 function localDateISO(tz:string,date=new Date()){
@@ -178,7 +179,7 @@ Deno.serve(async(req:Request)=>{
       const expirySweep=checked(await sb.rpc("minds_expire_prospective_memory",{p_user:userId,p_now:now.toISOString()}),"prospective_memory_expiry");
       const reviewExpiry=checked(await sb.rpc("minds_expire_review_items",{p_user:userId,p_now:now.toISOString()}),"review_economy_expiry");
       const [tasks,routines,events,expectations]=await Promise.all([
-        sb.from("isabella_tasks").select("id,title,due_date,project_id,priority,updated_at").eq("user_id",userId).is("archived_at",null).is("completed_at",null).lt("due_date",today).order("due_date",{ascending:true}).limit(20),
+        ownTasks(sb,userId,assistantProfile,"id,title,due_date,project_id,priority,updated_at",(q:any)=>q.is("archived_at",null).is("completed_at",null).lt("due_date",today).order("due_date",{ascending:true}),20),
         sb.from("isabella_routines").select("id,title,last_error,last_run_at,updated_at,metadata").eq("user_id",userId).eq("enabled",true).not("last_error","is",null).limit(20),
         sb.from("isabella_events").select("id,title,starts_at,project_id").eq("user_id",userId).gte("starts_at",now.toISOString()).lte("starts_at",soon.toISOString()).order("starts_at",{ascending:true}).limit(10),
         sb.from("minds_expectations").select("id,title,expected_event,due_at,due_precision,timezone,project_id,status,due_detected_at").eq("user_id",userId).in("status",["active","due_unconfirmed"]).lte("due_at",now.toISOString()).order("due_at",{ascending:true}).limit(20)
