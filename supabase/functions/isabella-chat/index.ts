@@ -1920,21 +1920,24 @@ async function browseWorkSources(req:Request,args:any){
     const {data:identity,error:authError}=await sb.auth.getUser();
     const user=identity?.user;if(authError||!user)return {status:"unauthorized"};
     const parsed=workBrowseRequest(args);if(parsed.status!=="ok")return parsed;
+    // Window: the own files. Office: a project belongs to its team, and row-level security already limits every query to the
+    // projects of the person; whoever uploaded a file, the whole team may read it.
+    const own=(q:any)=>resolveAssistantProfile(Deno.env.get("ASSISTANT_PROFILE")||"window").multi_user?q:q.eq("user_id",user.id);
     if(!String(args?.project||"").trim())return {status:"invalid",reason:"project_required"};
     const project=await resolveWorkProject(req,String(args.project));
     if(!project)return {status:"project_not_found"};
     const projectView={id:project.id,name:project.name};
     if(parsed.mode==="catalog"){
-      const {data:files,count,error}=await sb.from("minds_work_files")
+      const {data:files,count,error}=await own(sb.from("minds_work_files")
         .select("id,name,index_status,metadata",{count:"exact"})
-        .eq("project_id",project.id).eq("user_id",user.id)
+        .eq("project_id",project.id))
         .order("name",{ascending:true}).order("id",{ascending:true})
         .range(parsed.offset,parsed.offset+parsed.limit-1);
       if(error)return {status:"query_error",reason:"catalog_query_failed"};
       const ids=(files||[]).map((f:any)=>f.id);
-      const receiptQuery=ids.length?await sb.from("minds_work_source_text_receipts")
+      const receiptQuery=ids.length?await own(sb.from("minds_work_source_text_receipts")
         .select("file_id,source_version,coverage,segment_count,locator_class")
-        .eq("project_id",project.id).eq("user_id",user.id).in("file_id",ids):{data:[],error:null};
+        .eq("project_id",project.id)).in("file_id",ids):{data:[],error:null};
       if(receiptQuery.error)return {status:"query_error",reason:"catalog_receipt_query_failed"};
       if(typeof count!=="number")return {status:"query_error",reason:"catalog_count_unavailable"};
       const receipts=receiptQuery.data||[];
@@ -1951,37 +1954,37 @@ async function browseWorkSources(req:Request,args:any){
         page:workBrowsePage(views,count??views.length,parsed.offset,parsed.limit),
         scope:"authenticated_project_catalog",project_wide_content_examined:false};
     }
-    const {data:file,error:fileError}=await sb.from("minds_work_files")
+    const {data:file,error:fileError}=await own(sb.from("minds_work_files")
       .select("id,project_id,name,index_status,metadata")
-      .eq("id",parsed.file_id).eq("project_id",project.id).eq("user_id",user.id).maybeSingle();
+      .eq("id",parsed.file_id).eq("project_id",project.id)).maybeSingle();
     if(fileError||!file)return {status:"file_not_found"};
     const currentVersion=String(file?.metadata?.knowledge_intake?.source_version||"");
     if(!currentVersion)return {status:"no_current_text",file_id:file.id,index_status:file.index_status};
     if(parsed.expected_version&&parsed.expected_version!==currentVersion)
       return {status:"source_version_changed",file_id:file.id,current_source_version:currentVersion};
-    const {data:receipt,error:receiptError}=await sb.from("minds_work_source_text_receipts")
+    const {data:receipt,error:receiptError}=await own(sb.from("minds_work_source_text_receipts")
       .select("coverage,segment_count,locator_class")
-      .eq("file_id",file.id).eq("user_id",user.id).eq("project_id",project.id)
-      .eq("source_version",currentVersion).maybeSingle();
+      .eq("file_id",file.id).eq("project_id",project.id)
+      .eq("source_version",currentVersion)).maybeSingle();
     if(receiptError)return {status:"query_error",reason:"source_receipt_query_failed"};
     const base={project:projectView,file:{id:file.id,name:file.name,index_status:file.index_status},
       source_version:currentVersion,source_text_receipt:receipt||null,
       original_text_status:"extracted_current_version_not_confirmed"};
     if(parsed.mode==="segment_text"){
-      const {data:segment,error:segmentError}=await sb.from("minds_work_source_segments")
+      const {data:segment,error:segmentError}=await own(sb.from("minds_work_source_segments")
         .select("file_id,source_version,segment_no,segment_kind,locator,extractor,content")
-        .eq("project_id",project.id).eq("user_id",user.id)
+        .eq("project_id",project.id)
         .eq("file_id",file.id).eq("source_version",currentVersion)
-        .eq("segment_no",parsed.segment_no).maybeSingle();
+        .eq("segment_no",parsed.segment_no)).maybeSingle();
       if(segmentError||!segment)return {status:"segment_not_found",...base,segment_no:parsed.segment_no};
       if(parsed.offset>String(segment.content||"").length)return {status:"invalid_text_offset",...base};
       try{if(typeof args?._admitSourceRows==="function")args._admitSourceRows([segment])}catch{/* optional telemetry */}
       return {status:"ok",mode:"segment_text",...base,segment:workBrowseTextView(segment,parsed.offset)};
     }
-    const {data:segments,count,error:segmentError}=await sb.from("minds_work_source_segments")
+    const {data:segments,count,error:segmentError}=await own(sb.from("minds_work_source_segments")
       .select("file_id,source_version,segment_no,segment_kind,locator,extractor,content",{count:"exact"})
-      .eq("project_id",project.id).eq("user_id",user.id)
-      .eq("file_id",file.id).eq("source_version",currentVersion)
+      .eq("project_id",project.id)
+      .eq("file_id",file.id).eq("source_version",currentVersion))
       .order("segment_no",{ascending:true}).range(parsed.offset,parsed.offset+parsed.limit-1);
     if(segmentError||typeof count!=="number")return {status:"query_error",reason:"segment_query_or_count_failed"};
     try{if(typeof args?._admitSourceRows==="function")args._admitSourceRows(segments||[])}catch{/* optional telemetry */}
