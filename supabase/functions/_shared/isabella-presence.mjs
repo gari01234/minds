@@ -25,6 +25,7 @@ import {splitFollowUps} from './isabella-followups.mjs';
 import {resolveAssistantProfile,profileInstructions,profileOwnerForUser,profileFirstName,personaText,profileAssistantForUser,OFFICE_RELATIONSHIP_POLICY} from './assistant-profile.mjs';
 import {changesForPresence,anfragenFuerKontext,fristenHinweiseFuerKontext} from './office-tools.mjs';
 import {rulesFromValue,rulesInstruction} from './arbeitsweise.mjs';
+import {ownTasks} from './own-tasks.mjs';
 
 export const PRESENCE_AUDIENCE='minds-isabella-presence';
 export const PRESENCE_REPOSITORY='gari01234/minds';
@@ -259,8 +260,8 @@ export async function collectPresence(sb,userId,{now=new Date(),tz=TZ,profile='w
     rows(sb.from('isabella_return_queue').select('id,title,reason,metadata').eq('user_id',userId).eq('kind','conversation_thread').eq('status','ready').limit(10),'threads'),
     rows(sb.from('isabella_entities').select('entity_type,name,metadata').eq('user_id',userId).in('entity_type',['gari','relationship','isabella'])
       .not('metadata->page','is',null).is('metadata->>forgotten_at',null).limit(3),'pages'),
-    rows(sb.from('isabella_tasks').select('title,due_date,start_date,completed_at').eq('user_id',userId).is('archived_at',null).is('completed_at',null)
-      .lte('due_date',afterTomorrow).order('due_date',{ascending:true}).limit(40),'tasks'),
+    rows(ownTasks(sb,userId,p,'title,due_date,start_date,completed_at',q=>q.is('archived_at',null).is('completed_at',null)
+      .lte('due_date',afterTomorrow).order('due_date',{ascending:true})),'tasks'),
     rows(sb.from('isabella_events').select('title,starts_at,ends_at,all_day,project_id').eq('user_id',userId)
       .gte('starts_at',new Date(now.getTime()-12*36e5).toISOString()).lte('starts_at',new Date(now.getTime()+60*36e5).toISOString()).order('starts_at',{ascending:true}).limit(30),'events'),
     workRadar(sb,{now,tz,userId,profile:p.id}),

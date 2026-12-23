@@ -31,6 +31,7 @@ import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,officeAnleitung,ENTWURF
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
+import {ownTasks,ownTaskIds} from "../_shared/own-tasks.mjs";
 import {MAX_COMPOSED_SKILLS,SKILL_RUNTIME_VERSION,composeSkillTrace,normalizeSkillRecord,normalizeSkillSlug,normalizeSkillTrace,skillLoadEnvelope,skillPromptSummary,type SkillManifestV1} from "../_shared/skill-registry.ts";
 import {PERSISTENT_WORK_VERSION,boundedPersistentCheckpoints} from "../_shared/persistent-work.ts";
 import {currentWorkTextCoverage,summarizeWorkExtractionGaps} from "../_shared/work-source-coverage.mjs";
@@ -193,14 +194,15 @@ async function currentWeatherFromSituation(req:Request,message:string){
   }catch{return null}
 }
 
-async function canonicalAgendaContext(req:Request,currentDate:string,timeZone:string){
+const AGENDA_TASK_COLS="id,client_key,title,due_date,completed_at,archived_at,sort_order,reminder_time,project_id,category_id,notes,priority,start_date,assignee,assignee_person_id";
+async function canonicalAgendaContext(req:Request,currentDate:string,timeZone:string,member:string|null=null){
   try{
     const sb=supabaseClient(req);if(!sb)return {status:"unavailable",today_tasks:[],overdue_tasks:[],undated_tasks:[],today_events:[],upcoming:[]};
     const start=new Date(currentDate+"T00:00:00Z"),from=new Date(start.getTime()-24*60*60*1000).toISOString(),to=new Date(start.getTime()+8*24*60*60*1000).toISOString();
     const [taskQ,eventQ]=await Promise.all([
-      sb.from("isabella_tasks")
-        .select("id,client_key,title,due_date,completed_at,archived_at,sort_order,reminder_time,project_id,category_id,notes,priority,start_date,assignee,assignee_person_id")
-        .is("completed_at",null).is("archived_at",null).limit(160),
+      // Office: only the member's own (own-tasks.mjs), the nearest first; the tasks of a project or a colleague come through the tools.
+      member?ownTasks(sb,member,{multi_user:true},AGENDA_TASK_COLS,(q:any)=>q.is("completed_at",null).is("archived_at",null).order("due_date",{ascending:true,nullsFirst:false}),160)
+        :sb.from("isabella_tasks").select(AGENDA_TASK_COLS).is("completed_at",null).is("archived_at",null).limit(160),
       sb.from("isabella_events")
         .select("id,client_key,title,starts_at,ends_at,all_day,project_id,category_id,notes")
         .gte("starts_at",from).lt("starts_at",to).order("starts_at",{ascending:true}).limit(120)
@@ -2308,29 +2310,32 @@ async function searchCalendar(req: Request, args: any) {
     const to=String(args?.date_to||"").trim();
     const query=normalizeText(args?.query||"");
     let eq=sb.from("isabella_events").select("client_key,title,starts_at,ends_at,all_day,notes").order("starts_at",{ascending:true}).limit(120);
-    let tq=sb.from("isabella_tasks").select("id,client_key,title,due_date,start_date,completed_at,archived_at,reminder_time,notes,assignee,assignee_person_id").order("due_date",{ascending:true}).limit(120);
+    const office=resolveAssistantProfile(Deno.env.get("ASSISTANT_PROFILE")||"window").multi_user,by=office?",user_id":"";
+    let tq=sb.from("isabella_tasks").select("id,client_key,title,due_date,start_date,completed_at,archived_at,reminder_time,notes,assignee,assignee_person_id"+by).order("due_date",{ascending:true}).limit(120);
     if(from){eq=eq.gte("starts_at",from+"T00:00:00");tq=tq.gte("due_date",from)}
     // A task overlaps the range when it is due in it or started before its end.
     if(to){eq=eq.lte("starts_at",to+"T23:59:59");tq=tq.or(`due_date.lte.${to},start_date.lte.${to}`)}
     // Still open from before the range: pending on the asked day too.
     const before=args?.include_open_before===true&&/^\d{4}-\d{2}-\d{2}$/.test(from)
-      ?sb.from("isabella_tasks").select("id,client_key,title,due_date,start_date,reminder_time,notes,assignee,assignee_person_id").is("completed_at",null).is("archived_at",null)
+      ?sb.from("isabella_tasks").select("id,client_key,title,due_date,start_date,reminder_time,notes,assignee,assignee_person_id"+by).is("completed_at",null).is("archived_at",null)
         .lt("due_date",from).order("due_date",{ascending:true}).limit(40)
       :Promise.resolve({data:null});
     const [{data:events},{data:tasks},{data:openBefore}]=await Promise.all([eq,tq,before]);
     const has=(x:any)=>!query||normalizeText((x?.title||"")+" "+(x?.notes||"")).includes(query);
     // Only the Office profile reads Terminpläne, through the caller's own JWT
     // and the explicit office_project_members allocation. Window is byte-identical.
-    let terminplan:null|{status:string,milestones:any[]}=null;
-    if(resolveAssistantProfile(Deno.env.get("ASSISTANT_PROFILE")||"window").multi_user){
+    let terminplan:null|{status:string,milestones:any[]}=null,own:Set<string>|null=null;
+    if(office){
       const owner=(await sb.auth.getUser())?.data?.user;
+      own=await ownTaskIds(sb,owner?.id||"",[...(tasks||[]),...(openBefore||[])]);
       terminplan=await readOfficeTerminplanMilestones(sb,{
         userId:owner?.id||"",from:from||undefined,to:to||undefined,query,limit:40
       });
     }
     const responsibles=await taskResponsibles(sb,[...(tasks||[]),...(openBefore||[])]);
-    const who=(x:any)=>{const l=responsibles.get(String(x.id));return l?.length?{responsable:l}:{}};
+    const who=(x:any)=>{const l=responsibles.get(String(x.id));return {...(l?.length?{responsable:l}:{}),...(own?{mine:own.has(x.id)}:{})}};
     return {
+      ...(own?{tasks_note:"mine:true are this member's own tasks (responsible, or created by them with nobody responsible); the others belong to colleagues or to nobody yet."}:{}),
       ...(openBefore?{open_before:(openBefore||[]).filter(has).map((x:any)=>({id:x.client_key,title:x.title,date:x.due_date,start_date:x.start_date||null,overdue:true,...who(x)}))}:{}),
       events:(events||[]).filter(has).slice(0,40).map((x:any)=>({id:x.client_key,title:x.title,starts_at:x.starts_at,ends_at:x.ends_at,all_day:x.all_day})),
       tasks:(tasks||[]).filter(has).slice(0,40).map((x:any)=>({id:x.client_key,title:x.title,date:x.due_date,start_date:x.start_date||null,completed:!!x.completed_at,archived:!!x.archived_at,reminder_time:x.reminder_time,...who(x)})),
@@ -3014,7 +3019,7 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
     radar:!background&&(ownMode||!currentWorkThread)?workRadar(supabaseClient(req),{
       tz:temporal.timezone,profile:assistantProfile.id,
       userId:assistantProfile.multi_user?assistantUserId:null}):Promise.resolve(null),
-    agenda:canonicalAgendaContext(req,temporal.current_date,temporal.timezone)
+    agenda:canonicalAgendaContext(req,temporal.current_date,temporal.timezone,assistantProfile.multi_user?assistantUserId:null)
   };
   // Speculative reads can finish before routing, including when a turn exits early.
   for(const pending of Object.values(early))void Promise.resolve(pending).catch(()=>{});
@@ -3396,6 +3401,8 @@ El contexto variable relevante se adjunta al turno actual bajo CONTEXTO PRIVADO.
     timezone:temporal.timezone,
     client_current_date:context.current_date||null,
     agenda_context_source:canonicalAgenda.status==="ok"?"server_canonical":"client_fallback",
+    // The model must not take the member's own list for everybody's.
+    ...(assistantProfile.multi_user?{agenda_scope:"only this member's tasks: responsible, or created by them with nobody responsible. Tasks of a colleague or a whole project: search_calendar or the project tools."}:{}),
     today_events:(canonicalAgenda.status==="ok"?canonicalAgenda.today_events:(context.today_events||[])).slice(0,30),
     today_tasks:(canonicalAgenda.status==="ok"?canonicalAgenda.today_tasks:(context.today_tasks||[])).slice(0,40),
     overdue_tasks:(canonicalAgenda.status==="ok"?canonicalAgenda.overdue_tasks:[]).slice(0,40),
@@ -3480,6 +3487,7 @@ pregunta cuál.`;
     still_open_before_tomorrow:(canonicalAgenda.still_open_before_tomorrow||[]).slice(0,16),
     upcoming:(canonicalAgenda.upcoming||[]).slice(0,12),
     undated_tasks:(canonicalAgenda.undated_tasks||[]).slice(0,8),
+    ...(assistantProfile.multi_user?{agenda_scope:"only this member's own tasks"}:{}),
     agenda_context_source:canonicalAgenda.status==="ok"?"server_canonical":"unavailable"
   };
 

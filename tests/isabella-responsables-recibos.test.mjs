@@ -39,13 +39,14 @@ test('Who carries each task: assignee text, main person and team, without duplic
 
 test('The agenda, search_calendar and the brief carry it; the model knows what it means',()=>{
   const chat=read('supabase/functions/isabella-chat/index.ts');
-  assert.match(chat,/notes,priority,start_date,assignee,assignee_person_id"\)\n\s+\.is\("completed_at",null\)/);
+  assert.match(chat,/const AGENDA_TASK_COLS="[^"]*notes,priority,start_date,assignee,assignee_person_id";/);
+  assert.match(chat,/\.select\(AGENDA_TASK_COLS\)\.is\("completed_at",null\)\.is\("archived_at",null\)/);
   assert.match(chat,/const responsibles=await taskResponsibles\(sb,taskQ\.data\|\|\[\]\);/);
   assert.match(chat,/\.\.\.\(who\?\.length\?\{responsable:who\}:\{\}\)/);
   assert.match(chat,/const responsibles=await taskResponsibles\(sb,\[\.\.\.\(tasks\|\|\[\]\),\.\.\.\(openBefore\|\|\[\]\)\]\);/);
   assert.match(chat,/reminder_time:x\.reminder_time,\.\.\.who\(x\)\}\)\)/);
   const routine=read('supabase/functions/isabella-routine-runner/index.ts');
-  assert.match(routine,/taskResponsibles\(sb,\[\.\.\.\(rawTasks\|\|\[\]\),\.\.\.overdueRows\],\{userId:routine\.user_id\}\)/);
+  assert.match(routine,/taskResponsibles\(sb,\[\.\.\.\(rawTasks\|\|\[\]\),\.\.\.overdueRows\],assistantProfile\.multi_user\?\{\}:\{userId:routine\.user_id\}\)/);
   assert.match(routine,/Distingue lo de Gari de lo que lleva su equipo\./);
   const fn=n=>({type:'function',name:n});
   assert.match(isabellaCoreInstructions({tools:[fn('search_calendar')]}),/responsable = quién la lleva en Work; sin ese campo no hay nadie asignado\./);

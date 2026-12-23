@@ -167,7 +167,7 @@ Deno.serve(async(req:Request)=>{
   let conversationId:string,voiceContext;
   try{
     conversationId=await liveConversation(id.client,user.id,null,ASSISTANT_PROFILE.id);
-    const context=await loadVoiceContext(id.client,user.id,conversationId);
+    const context=await loadVoiceContext(id.client,user.id,conversationId,new Date(),ASSISTANT_PROFILE.id);
     const assistant=await profileAssistantForUser(id.client,user.id,ASSISTANT_PROFILE);
     voiceContext=buildVoiceSessionContext(context.data,context.recent,voice===ORIGINAL_ALIAS?ORIGINAL_PROMPT:"",{profile:ASSISTANT_PROFILE.id,owner:ownerName,assistant,rules:context.rules});
   }catch{return json({error:"live_context_unavailable"},503,origin)}
