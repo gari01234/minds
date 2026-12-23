@@ -15,7 +15,7 @@ import {splitFollowUps,FOLLOWUP_KIND,FOLLOWUP_LIMITS} from './isabella-followups
 // Only the owner's global, scoped (version 1) chat turns are read: project and Work-thread turns
 // stay in their scope, and legacy rows (before exposure scopes) are never promoted.
 import {clip,localDay,TZ} from './window-tools.mjs';
-import {resolveAssistantProfile,profileInstructions,profileFirstName,profileOwnerForUser,profileAssistantForUser} from './assistant-profile.mjs';
+import {resolveAssistantProfile,profileInstructions,profileFirstName,profileOwnerForUser,profileAssistantForUser,profilePersonalSince} from './assistant-profile.mjs';
 import {isSystemNotice,isSystemAuthored} from './system-notice.mjs';
 
 export const DREAM_AUDIENCE='minds-isabella-dream';
@@ -279,6 +279,9 @@ export async function runIsabellaDream({sb,callModel,now=new Date(),model=DREAM_
   for(const userId of users){
     const owner=await profileOwnerForUser(sb,userId,assistantProfile);
     if(!owner){report.push({status:'owner_inactive'});continue}
+    // In the Office only with the person's own yes, and only what was said after it.
+    const personal=await profilePersonalSince(sb,userId,assistantProfile);
+    if(personal===null){report.push({status:'personal_off'});continue}
     const started=Date.now();
     let state=await readDreamState(sb,userId);
     // Heartbeat path: one pass per call, tracked per night; the manual workflow runs regardless.
@@ -286,7 +289,8 @@ export async function runIsabellaDream({sb,callModel,now=new Date(),model=DREAM_
     if(night&&!night.go){report.push({status:night.reason});continue}
     if(night){state={...state,nightly:night.nightly};await writeDreamState(sb,userId,state,at)}
     const settled=more=>night?{more,nightly:{...state.nightly,attempts:0,running_at:null,done:!more}}:{more};
-    const since=state.last_message_at||iso(now.getTime()-FIRST_RUN_DAYS*864e5);
+    const before=state.last_message_at||iso(now.getTime()-FIRST_RUN_DAYS*864e5);
+    const since=personal&&Date.parse(personal)>Date.parse(before)?personal:before;
     try{
       const assistant=await profileAssistantForUser(sb,userId,assistantProfile);
       const t=await collectTranscript(sb,userId,since,{profile:assistantProfile,owner,assistant:assistant.name});

@@ -416,6 +416,30 @@ async function setPresence(enabled){
   if(error)throw error;
   return (await readOwnerPreference(id)).curiosityEnabled===enabled;
 }
+// Persönliches (Gari, 23.12.2026): Die nächtliche Durchsicht der Gespräche gibt es im Office nur, wenn die Person sie selbst einschaltet
+// (personalEnabled); der Motor liest ab diesem Augenblick (personalSince), nie, was davor gesagt wurde (assistant-profile.mjs).
+async function setPersonal(enabled){
+  const id=await assertOwner(),value=await readOwnerPreference(id);await assertOwner();
+  const next={...value,personalEnabled:enabled===true};if(enabled===true)next.personalSince=new Date().toISOString();else delete next.personalSince;
+  const {error}=await sb.from('isabella_preferences').upsert({
+    user_id:id,preference_key:'assistant',value:next,
+    status:'confirmed',confidence:1,evidence:[{source:'explicit_user_setting',kind:'personal_opt_in'}],updated_at:new Date().toISOString()
+  },{onConflict:'user_id,preference_key'});
+  if(error)throw error;
+  return (await readOwnerPreference(id)).personalEnabled===(enabled===true);
+}
+function renderPersoenliches(body,value){
+  const text=assistantText('{Wer} darf sich Persönliches merken'),label=t('label',text),an=t('input');
+  an.type='checkbox';an.checked=value.personalEnabled===true;an.setAttribute('aria-label',text);label.prepend(an);
+  const status=t('p','');status.setAttribute('role','status');
+  body.append(label,t('p',assistantText('Dann liest {wer} nachts eure Gespräche des Tages noch einmal und merkt sich, was dir wichtig ist, wie es dir nach deinen eigenen Worten ging und wonach später zu fragen ist. Es zählt nur, was ihr ab jetzt besprecht. Das gehört zu deinem Konto; im Office sieht es sonst niemand, auch keine Administration. Ausschalten kannst du es jederzeit, Einzelnes unten vergessen lassen.'),'office-personal-hinweis'),status);
+  an.addEventListener('change',async()=>{
+    an.disabled=true;
+    try{if(!await setPersonal(an.checked))throw new Error('Speicherung nicht bestätigt');status.textContent=an.checked?'Eingeschaltet.':'Ausgeschaltet. Was schon gemerkt ist, steht unten.'}
+    catch(e){an.checked=!an.checked;status.textContent='Nicht gespeichert: '+String(e?.message||e)}
+    finally{an.disabled=false}
+  });
+}
 const SEITEN_ART=Object.freeze({gari:'über dich',isabella:'über sich',person:'Person',topic:'Thema',relationship:'Beziehung'});
 // Eine Seite aus der nächtlichen Pflege ist ein Objekt: Zusammenfassung und Punkte mit Datum und Stand
 // (isabella-dream.mjs); ältere Seiten können reiner Text sein. Bisher stand hier «[object Object]» (Gari, 06.12.2026).
@@ -520,6 +544,7 @@ async function openPanel(){
       }catch(e){toggle.checked=!toggle.checked;body.appendChild(t('p','Nicht gespeichert: '+String(e?.message||e)));}
       finally{toggle.disabled=false;kontakt.disabled=!toggle.checked}
     });
+    renderPersoenliches(body,value);
     body.appendChild(t('h3',assistantText('Was {wer} sich gemerkt hat')));
     if(!items.length)body.appendChild(t('p','Noch keine gespeicherten Einträge.'));
     for(const item of items){
@@ -566,7 +591,7 @@ sb.auth.onAuthStateChange?.((_event,session)=>{
   if(!session?.user?.id){identity={};arbeitsweiseFor=null;try{localStorage.removeItem(CACHE)}catch{};applyName();}
   else{void loadAssistantName();if(arbeitsweiseFor!==session.user.id)void loadArbeitsweise();}
 });
-window.TBA_OFFICE_PERSONAL=Object.freeze({openPanel,setPresence,forget,ownerMemories,activeOwner,loadAssistantName,saveAssistantName,assistantName,
+window.TBA_OFFICE_PERSONAL=Object.freeze({openPanel,setPresence,setPersonal,forget,ownerMemories,activeOwner,loadAssistantName,saveAssistantName,assistantName,
   saveKontaktzeiten,kontaktText,
   loadArbeitsweise,applyRuleProposal,undoRules,noteWish,cleanRules});
 menu();
