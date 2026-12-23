@@ -239,6 +239,8 @@ Deno.serve(async(req:Request)=>{
       // establish that the original document was fully read.
       if(terminal){
         const enriched=job.parser_name==="docling_enrichment";
+        // The text is there and searchable; only the claims are missing. That file is read, not failed.
+        const readable=source?.metadata?.knowledge_intake?.structured_text?.status==="materialized";
         const patch=enriched?{
           metadata:{...(source?.metadata||{}),knowledge_intake:{
             ...(source?.metadata?.knowledge_intake||{}),
@@ -246,7 +248,7 @@ Deno.serve(async(req:Request)=>{
               source:"docling_enrichment"}
           }},
           updated_at:now
-        }:{index_status:terminalStatus,updated_at:now};
+        }:readable?{updated_at:now}:{index_status:terminalStatus,updated_at:now};
         const {error:displayError}=await sb.from("minds_work_files")
           .update(patch).eq("id",job.file_id).eq("user_id",job.user_id);
         if(displayError)console.error("work_intake_failure_status_sync_pending");
