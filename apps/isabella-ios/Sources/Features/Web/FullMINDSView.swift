@@ -19,6 +19,7 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
     // Files on their way from a page, and those waiting for the share sheet.
     private var saving: [ObjectIdentifier: URL] = [:]
     private var saved: [URL] = []
+    private var waitsForSheet = false
     private weak var sheet: UIActivityViewController?
 
     init(account: WindowAccount = .personal) {
@@ -131,7 +132,8 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
         a.href = URL.createObjectURL(new Blob(['a;b'], { type: 'text/csv' }));
         a.download = name; document.body.append(a); a.click();
       };
-      save('probe-list.csv'); setTimeout(() => save('probe-letter.csv'), 1500); say('clicked');
+      save('probe-list.csv'); say('clicked');
+      setTimeout(() => { save('probe-letter.csv'); say('clicked twice') }, 1500);
     };
     </script></body>
     """
@@ -272,6 +274,7 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
         let name = suggestedFilename.replacingOccurrences(of: "/", with: "-")
         let file = folder.appendingPathComponent(name.isEmpty ? "Window" : name)
         saving[ObjectIdentifier(download)] = file
+        Self.trace("saving " + file.lastPathComponent)
         return file
     }
 
@@ -283,18 +286,22 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
 
     private var sharing: Bool { sheet?.presentingViewController != nil }
 
-    // One sheet at a time, with everything that is ready; what arrives meanwhile comes with the next one.
+    // One sheet at a time, with everything that is ready; what arrives meanwhile waits until the sheet is gone.
     private func shareSaved() {
-        guard !sharing, saving.isEmpty, !saved.isEmpty, let made else { return }
-        let next = UIActivityViewController(activityItems: saved, applicationActivities: nil)
-        next.completionWithItemsHandler = { [weak self] _, _, _, _ in
-            Task { @MainActor [weak self] in
-                for _ in 0..<30 where self?.sharing == true { try? await Task.sleep(for: .milliseconds(100)) }
-                self?.shareSaved()
-            }
+        guard !waitsForSheet, !saved.isEmpty else { return }
+        waitsForSheet = true
+        Task { [weak self] in
+            while self?.sharing == true || self?.saving.isEmpty == false { try? await Task.sleep(for: .milliseconds(300)) }
+            self?.waitsForSheet = false
+            self?.offerSaved()
         }
-        guard present(next, over: made) else { return }
-        sheet = next
+    }
+
+    private func offerSaved() {
+        guard !saved.isEmpty, let made else { return }
+        let next = UIActivityViewController(activityItems: saved, applicationActivities: nil)
+        Self.trace("offering " + saved.map(\.lastPathComponent).joined(separator: ", "))
+        if present(next, over: made) { sheet = next }
         saved = []
     }
 

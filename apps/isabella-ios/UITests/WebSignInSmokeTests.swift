@@ -188,11 +188,18 @@ final class WebSignInSmokeTests: XCTestCase {
         XCTAssertTrue(offered, "The saved file is not offered")
         // The second file came while the sheet of the first was open: it is offered next.
         sleep(3)
-        closeSheet(app)
+        closeSheet(app, showing: "probe-list")
         let followed = named("probe-letter", in: app).waitForExistence(timeout: 20)
-        print("WINDOW-SMOKE second file offered: \(followed)")
+        print("WINDOW-SMOKE second file offered: \(followed), page says: \(status(app))")
         attach(app, "q4-second-file")
-        if !followed { tree(app) }
+        if followed { closeSheet(app, showing: "probe-letter") }
+        // And the same button works again.
+        page.buttons["Save"].tap()
+        let again = named("probe-list", in: app).waitForExistence(timeout: 30)
+        print("WINDOW-SMOKE file offered again: \(again)")
+        attach(app, "q5-again")
+        if !again || !followed { tree(app) }
+        XCTAssertTrue(again, "After one sheet no other one comes")
         XCTAssertTrue(followed, "The second file is lost behind the first sheet")
         XCTAssertEqual(app.state, .runningForeground)
     }
@@ -202,14 +209,14 @@ final class WebSignInSmokeTests: XCTestCase {
     }
 
     // On the phone the share sheet has no button to close it: a touch outside, or a pull downwards.
-    private func closeSheet(_ app: XCUIApplication) {
+    private func closeSheet(_ app: XCUIApplication, showing file: String) {
         func at(_ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
-        let first = named("probe-list", in: app)
+        let first = named(file, in: app)
         let close = app.buttons["Close"].firstMatch
         if close.exists { close.tap(); sleep(2) }
         if first.exists { at(0.3).tap(); sleep(2) }
         if first.exists { at(0.6).press(forDuration: 0.1, thenDragTo: at(0.98)); sleep(2) }
-        print("WINDOW-SMOKE first sheet closed: \(!first.exists)")
+        print("WINDOW-SMOKE sheet of \(file) closed: \(!first.exists)")
     }
 
     private func tree(_ app: XCUIApplication) {
