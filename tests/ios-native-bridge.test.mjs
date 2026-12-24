@@ -113,3 +113,19 @@ test("iOS speaks the iPhone's language, German for the office (#333): Spanish an
   // Siri keeps matching the Spanish phrases.
   assert.match(project, /developmentLanguage: es/);
 });
+
+test("the app answers what a page asks of its browser: questions, files, mail and phone", () => {
+  const portal = read("Sources/Features/Web/FullMINDSView.swift");
+  // Without these methods WebKit stays silent and answers «Cancel» by itself.
+  for (const question of ["runJavaScriptConfirmPanelWithMessage", "runJavaScriptTextInputPanelWithPrompt", "runJavaScriptAlertPanelWithMessage"]) {
+    const at = portal.indexOf(question);
+    assert.ok(at > 0, question);
+    assert.match(portal.slice(at, at + 340), /guard trusts\(frame\.securityOrigin\)/, question + " only for the account's own pages");
+  }
+  assert.match(portal, /if action\.shouldPerformDownload \{\s+decisionHandler\(onOurPage \? \.download : \.cancel\)/);
+  assert.match(portal, /UIActivityViewController\(activityItems: \[file\]/);
+  assert.match(portal, /\["mailto", "tel", "sms"\]/);
+  // The page of the simulator test exists in debug builds only.
+  const probe = portal.indexOf("private static let askingPage");
+  assert.ok(probe > 0 && portal.lastIndexOf("#if DEBUG", probe) > portal.lastIndexOf("#endif", probe));
+});

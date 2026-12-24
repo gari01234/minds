@@ -7,7 +7,7 @@ import UIKit
 // One session per account: Persönlich shows Window (MINDS), Office shows TBA Office.
 // Each has its own web view and its own website data (cookies, local storage).
 @MainActor
-final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate {
+final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     static let homeURL = URL(string: "https://gari01234.github.io/minds/isabella/")!
     static let officeHomeURL = URL(string: "https://tbarchitekten.github.io/app/")!
     // A fixed identifier: the office's website data survives app launches, apart from Window's.
@@ -16,6 +16,8 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate 
     let account: WindowAccount
     private var made: WKWebView?
     private var started = false
+    // Files on their way from a page, until the share sheet has them.
+    private var saving: [ObjectIdentifier: URL] = [:]
 
     init(account: WindowAccount = .personal) {
         self.account = account
@@ -61,6 +63,9 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate 
         // Marks requests from the app; the web app detects app mode by the bridge.
         configuration.applicationNameForUserAgent = "WindowApp/1.0"
         configuration.allowsInlineMediaPlayback = true
+        // A page opens a file after asking the server for its address; that must not count as a pop-up.
+        // Nothing opens inside the app: createWebViewWith hands every address on.
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
         let bridge = WindowNativeBridge()
         bridge.portal = self
         configuration.userContentController.addScriptMessageHandler(
@@ -182,6 +187,102 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate 
         made?.reload()
     }
 
+    // MARK: What a page asks of its browser
+
+    // confirm(), prompt() and alert(). Without these three WebKit stays silent and answers «Cancel» by itself:
+    // deleting a task or renaming a file did nothing in the app.
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        guard trusts(frame.securityOrigin) else { return false }
+        return await ask(message, over: webView, cancel: cancelWord) != nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
+                 initiatedByFrame frame: WKFrameInfo) async -> String? {
+        guard trusts(frame.securityOrigin) else { return nil }
+        return await ask(prompt, over: webView, cancel: cancelWord, text: defaultText ?? "")
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo) async {
+        guard trusts(frame.securityOrigin) else { return }
+        _ = await ask(message, over: webView, cancel: nil)
+    }
+
+    private var cancelWord: String { account == .office ? "Abbrechen" : "Cancelar" }
+
+    // The app's own box over the page: what was typed ("" without a field), or nil for «Cancel».
+    private func ask(_ message: String, over view: WKWebView, cancel: String?, text: String? = nil) async -> String? {
+        await withCheckedContinuation { (answer: CheckedContinuation<String?, Never>) in
+            let box = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+            if let text {
+                box.addTextField { field in
+                    field.text = text
+                    field.clearButtonMode = .whileEditing
+                }
+            }
+            if let cancel {
+                box.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in answer.resume(returning: nil) })
+            }
+            let ok = UIAlertAction(title: "OK", style: .default) { [weak box] _ in
+                answer.resume(returning: box?.textFields?.first?.text ?? "")
+            }
+            box.addAction(ok)
+            box.preferredAction = ok
+            if !present(box, over: view) { answer.resume(returning: nil) }
+        }
+    }
+
+    // Over whatever the app shows right now (a sheet of its own included). False: the page is not on screen.
+    private func present(_ controller: UIViewController, over view: WKWebView) -> Bool {
+        guard var top = view.window?.rootViewController else { return false }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+            popover.permittedArrowDirections = []
+        }
+        top.present(controller, animated: true)
+        return true
+    }
+
+    // A file a page makes or offers for saving (PDF, Excel, Word, GAEB …) goes to the share sheet: from there to
+    // «Dateien», to Mail or to a printer.
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String) async -> URL? {
+        let all = FileManager.default.temporaryDirectory.appendingPathComponent("FromPages", isDirectory: true)
+        if saving.isEmpty { try? FileManager.default.removeItem(at: all) }
+        let folder = all.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            return nil
+        }
+        let name = suggestedFilename.replacingOccurrences(of: "/", with: "-")
+        let file = folder.appendingPathComponent(name.isEmpty ? "Window" : name)
+        saving[ObjectIdentifier(download)] = file
+        return file
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = saving.removeValue(forKey: ObjectIdentifier(download)), let made else { return }
+        _ = present(UIActivityViewController(activityItems: [file], applicationActivities: nil), over: made)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        saving.removeValue(forKey: ObjectIdentifier(download))
+        Self.trace("could not save: " + error.localizedDescription)
+        guard let made else { return }
+        let words = account == .office
+            ? "Die Datei ließ sich nicht sichern. Bitte noch einmal versuchen."
+            : "No se pudo guardar el archivo. Inténtalo otra vez."
+        Task { _ = await ask(words, over: made, cancel: nil) }
+    }
+
     // Same-origin MINDS and Theory are trusted pages. A link elsewhere opens
     // outside the embedded session; subframes keep their ordinary web policy.
     // In the office account the whole office site is trusted (app, start page, Terminplan).
@@ -195,7 +296,27 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate 
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let onOurPage = webView.url.map(isMINDSPage) ?? false
+        if action.shouldPerformDownload {
+            decisionHandler(onOurPage ? .download : .cancel)
+            return
+        }
+        // A mail address or a phone number, also from a tool in a frame: Mail and Phone take it.
+        if let url = action.request.url, ["mailto", "tel", "sms"].contains(url.scheme?.lowercased() ?? "") {
+            if onOurPage { UIApplication.shared.open(url) }
+            decisionHandler(.cancel)
+            return
+        }
         if action.targetFrame?.isMainFrame == false {
+            // A tool in a frame turns to a file elsewhere: outside, or the tool would be gone.
+            // (A new frame has no request yet, although the header promises one.)
+            let now = (action.targetFrame?.value(forKey: "request") as? URLRequest)?.url
+            if let now, isMINDSPage(now), let url = action.request.url, !isMINDSPage(url),
+               ["https", "http"].contains(url.scheme?.lowercased() ?? "") {
+                UIApplication.shared.open(url)
+                decisionHandler(.cancel)
+                return
+            }
             decisionHandler(.allow)
             return
         }
