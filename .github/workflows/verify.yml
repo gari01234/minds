@@ -13,7 +13,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      # For tests/names.test.mjs: does a script call something that does not exist?
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund typescript@5.9.3
       - run: node --test tests/*.test.mjs
+        env:
+          NAMES_REQUIRED: '1'
       - run: node --check apps/isabella-presence/ui/presence.js
       - run: node --check apps/isabella/dashboard.js
       - run: node --check apps/isabella/app.js
