@@ -251,7 +251,7 @@ function officeEvidence(source,title,quote){
   const normalized=nonEmpty(title),q=nonEmpty(quote);
   return normalized.length>=3&&q.length>=8&&q.length<=200&&source&&source.text.includes(q);
 }
-export function officeAkteProposals(result,sources,existingTitles=[]){
+export function officeAkteProposals(result,sources,existingTitles=[],today=''){
   const known=[...existingTitles],byFile=new Map(sources.map(x=>[norm(x.datei),x]));
   const out=[];
   for(const [key,type,max] of [
@@ -262,10 +262,12 @@ export function officeAkteProposals(result,sources,existingTitles=[]){
     for(const candidate of (Array.isArray(result?.[key])?result[key]:[]).slice(0,max)){
       const title=nonEmpty(candidate.titel),source=byFile.get(norm(candidate.quelle));
       if(!officeEvidence(source,title,candidate.zitat)||known.some(x=>nearDuplicate(title,x)))continue;
-      if(type==='deadline'&&!day(candidate.datum))continue;
+      // A deadline that is already over is nothing to decide: an old contract would bring all of its own.
+      if(type==='deadline'&&(!day(candidate.datum)||(today&&day(candidate.datum)<today)))continue;
       out.push({memory_type:type,title:short(title,200),body:short(candidate.grund,1500),
-        source_file_id:source.id,source_version:source.source_version,
-        quote:short(candidate.zitat,200),date:type==='deadline'?candidate.datum:null});
+        source_file_id:source.id,source_version:source.source_version,source_name:short(source.datei,300),
+        quote:short(candidate.zitat,200),date:type==='deadline'?candidate.datum:null,
+        due:type==='commitment'?day(candidate.faellig)||null:null});
       known.push(title);
     }
   }
@@ -330,13 +332,15 @@ export async function runOfficeAktePflege({sb,callModel,now=new Date(),model=PFL
       runs++;
       const {value,payload}=await callModel(input,{profile:'office'});
       await recordUsage(sb,author,project.id,payload,model);
-      const proposals=officeAkteProposals(value,files,existing.map(x=>x.title));
+      const proposals=officeAkteProposals(value,files,existing.map(x=>x.title),input.heute);
       if(proposals.length){
         const data=proposals.map(x=>({
           user_id:author,project_id:project.id,memory_type:x.memory_type,title:x.title,
           body:x.body,status:'proposed',occurred_at:x.date||null,
+          // quelle, kind and faellig are what the cards read; without kind a proposed task was never shown (24.12.2026).
           metadata:{author_kind:'system',proposal_origin:'romy_akte_pflege',
-            source_file_id:x.source_file_id,source_version:x.source_version,
+            ...(x.memory_type==='commitment'?{kind:'aufgabe',...(x.due?{faellig:x.due}:{})}:{}),
+            quelle:x.source_name,source_file_id:x.source_file_id,source_version:x.source_version,
             source_quote:x.quote,requires_human_review:true}
         }));
         await officeRows(sb.from('minds_work_memory').insert(data).select('id'),'office_akte_proposals');

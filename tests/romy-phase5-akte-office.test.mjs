@@ -61,6 +61,15 @@ test('Only explicitly dated, source-grounded claims become unconfirmed proposals
   assert.equal(output[0].date,'2026-11-15');
   assert.equal(output[0].quote,'Frist für den Test ist der 15.11.2026.');
 });
+// 24.12.2026: a proposed task had no kind and no source, so no screen of the Office ever showed it; and an old contract brought its old deadlines.
+test('A proposal names its file, a task keeps its due date, and what is over is not proposed any more',()=>{
+  const source={id:'file-p',source_version:'a'.repeat(64),datei:'Vertrag.pdf',text:'Abgabe am 15.11.2026. Abnahme am 20.01.2027. Bitte die Unterlagen bis 12.01.2027 nachreichen.'};
+  const found={fristen:[{titel:'Abgabe',datum:'2026-11-15',quelle:'Vertrag.pdf',grund:'',zitat:'Abgabe am 15.11.2026.'},{titel:'Abnahme',datum:'2027-01-20',quelle:'Vertrag.pdf',grund:'',zitat:'Abnahme am 20.01.2027.'}],
+    aufgaben:[{titel:'Unterlagen nachreichen',faellig:'2027-01-12',quelle:'vertrag.pdf',grund:'Steht im Vertrag.',zitat:'Bitte die Unterlagen bis 12.01.2027 nachreichen.'}]};
+  const out=officeAkteProposals(found,[source],[],'2026-12-24');
+  assert.deepEqual(out.map(x=>[x.memory_type,x.title,x.date,x.due,x.source_name]),[['deadline','Abnahme','2027-01-20',null,'Vertrag.pdf'],['commitment','Unterlagen nachreichen',null,'2027-01-12','Vertrag.pdf']]);
+  assert.equal(officeAkteProposals(found,[source],[],'2027-01-20').length,2,'on the day itself it still counts');
+});
 test('Office Pflege uses German-neutral instructions and its own OIDC, Window untouched',()=>{
   assert.match(PFLEGE_INSTRUCTIONS,/Isabella/);
   assert.match(OFFICE_PFLEGE_INSTRUCTIONS,/KI-Assistenz für gemeinsam berechtigte Office-Projektakten/);
@@ -107,9 +116,12 @@ test('A failed night keeps its reason as a fixed word, the material waits, and a
   assert.deepEqual([state[0].last_status,state[0].last_run_at,state[0].metadata],['error','2026-12-01T03:30:00Z',{proposal_count:2,error:{code:'model_credit',at:'2026-12-21T02:30:00.000Z'}}]);
   assert.deepEqual(logs,[['office_akte_pflege_failed','model_credit']]);assert.doesNotMatch(JSON.stringify([state,logs]),/Geheim|quota for/,'neither the log nor the state quotes anything');
   assert.equal(usage.length,1,'what the failed call used is counted');
-  await night(async()=>({value:{},payload:{}}),'22');assert.deepEqual([state[0].last_status,state[0].last_run_at,state[0].metadata],['ok','2026-12-22T02:30:00.000Z',{proposal_count:0}]);
+  let written=[];const from=sb.from;sb.from=t=>{const q=from(t);if(t==='minds_work_memory')q.insert=rows=>{written=rows;return q};return q};
+  await night(async()=>({value:{aufgaben:[{titel:'Unterlagen schicken',faellig:'2027-01-12',quelle:'Vertrag.pdf',grund:'Steht im Vertrag.',zitat:'Frist: 15.01.2027'}]},payload:{}}),'22');
+  assert.deepEqual([state[0].last_status,state[0].last_run_at,state[0].metadata],['ok','2026-12-22T02:30:00.000Z',{proposal_count:1}]);
+  assert.deepEqual(written.map(x=>[x.memory_type,x.status,x.metadata.author_kind,x.metadata.kind,x.metadata.faellig,x.metadata.quelle,x.metadata.source_quote]),[['commitment','proposed','system','aufgabe','2027-01-12','Vertrag.pdf','Frist: 15.01.2027']]);
   // Nothing new any more: an earlier failure must not stay either.
-  state[0].metadata={proposal_count:0,error:{code:'timeout',at:'x'}};await night(async()=>{throw Error('no call without material')},'23');assert.deepEqual([state[0].last_status,state[0].metadata],['nothing_new',{proposal_count:0}]);
+  state[0].metadata={proposal_count:1,error:{code:'timeout',at:'x'}};await night(async()=>{throw Error('no call without material')},'23');assert.deepEqual([state[0].last_status,state[0].metadata],['nothing_new',{proposal_count:1}]);
 });
 test('The reason is one of a few words',()=>{
   const e=(m,x={})=>failureCode(Object.assign(Error(m),x));
