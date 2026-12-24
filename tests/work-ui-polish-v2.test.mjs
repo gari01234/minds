@@ -8,7 +8,7 @@ const task=fs.readFileSync(new URL('../apps/isabella/task-detail.js',import.meta
 const source=fs.readFileSync(new URL('../apps/isabella/work.js',import.meta.url),'utf8');
 
 test('Polish stylesheet loads last and is also precached for offline PWA',()=>{
-  assert.match(html,/work-apple\.css\?v=1[^]*work-polish\.css\?v=1/);
+  assert.match(html,/work-apple\.css\?v=2[^]*work-polish\.css\?v=1/);
   assert.match(sw,/work-polish\.css\?v=1/);
   assert.ok(html.indexOf('work-polish.css?v=1')>html.indexOf('task-team.css?v=1'));
   assert.match(css,/font-family:-apple-system/);

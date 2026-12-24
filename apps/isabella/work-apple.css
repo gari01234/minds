@@ -164,6 +164,7 @@ body[data-section="work"] .work-card-checks{gap:8px;padding:1px 16px 13px 48px}
 body[data-section="work"] .work-card-checks>div{
   display:grid;grid-template-columns:17px minmax(0,1fr);
   gap:8px;align-items:center;font-size:12px;line-height:1.4;color:#494d56}
+body[data-section="work"] .work-card-checks>div.work-check-more{display:block;padding-left:25px;color:#7b7e86}
 body[data-section="work"] .work-card-checks>div.done{color:#7b7e86;text-decoration:none}
 body[data-section="work"] .work-card-checks>div.done span:last-child{text-decoration:line-through}
 body[data-section="work"] .work-subcheck{

@@ -82,9 +82,9 @@ test('Build 78 current PWA assets are aligned',()=>{
   assert.ok(shell.includes('id="currentBuildInfo"'));
   assert.ok(index.includes('app.css?v=70'));
   assert.ok(index.includes('shell.js?v=113'));
-  assert.ok(index.includes('work.js?v=36'));
+  assert.ok(index.includes('work.js?v=37'));
   assert.ok(index.includes('ai.js?v=65'));
-  assert.ok(sw.includes("isabella-shell-v210"));
+  assert.ok(sw.includes("isabella-shell-v211"));
 });
 
 test('Build 78 Work client remains valid JavaScript',()=>{
