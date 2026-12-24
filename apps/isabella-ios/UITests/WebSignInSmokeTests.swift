@@ -164,23 +164,48 @@ final class WebSignInSmokeTests: XCTestCase {
         field.typeText(" 2")
         attach(app, "q2-name")
         app.alerts.buttons["OK"].tap()
-        let named = page.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'named: ' AND label CONTAINS ' 2'")).firstMatch
-        XCTAssertTrue(named.waitForExistence(timeout: 10), "The typed name did not reach the page: \(status(app))")
+        let typed = page.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'named: ' AND label CONTAINS ' 2'")).firstMatch
+        XCTAssertTrue(typed.waitForExistence(timeout: 10), "The typed name did not reach the page: \(status(app))")
 
         page.buttons["Tell"].tap()
         XCTAssertTrue(app.alerts.staticTexts["Saved."].waitForExistence(timeout: 10), "alert() shows nothing")
         app.alerts.buttons["OK"].tap()
         XCTAssertTrue(page.staticTexts["told"].waitForExistence(timeout: 10))
 
+        page.buttons["Twice"].tap()
+        XCTAssertTrue(app.alerts.staticTexts["First?"].waitForExistence(timeout: 10), "The first of two questions")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.alerts.staticTexts["Second?"].waitForExistence(timeout: 10), "A question right after another one is lost")
+        app.alerts.buttons["Cancelar"].tap()
+        XCTAssertTrue(page.staticTexts["twice: true false"].waitForExistence(timeout: 10), "Two answers: \(status(app))")
+
         page.buttons["Save"].tap()
         // The share sheet names the file.
-        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'probe-list'")).firstMatch
-        let offered = file.waitForExistence(timeout: 30)
+        let offered = named("probe-list", in: app).waitForExistence(timeout: 30)
         print("WINDOW-SMOKE file offered: \(offered), page says: \(status(app))")
         attach(app, "q3-file")
-        if !offered { print("WINDOW-SMOKE tree " + String(app.debugDescription.prefix(6000)).replacingOccurrences(of: "\n", with: " | ")) }
+        if !offered { tree(app) }
         XCTAssertTrue(offered, "The saved file is not offered")
+        // The second file came while the sheet of the first was open: it is offered next.
+        sleep(3)
+        let close = app.buttons["Close"].firstMatch
+        if close.exists { close.tap() } else {
+            named("probe-list", in: app).press(forDuration: 0.1, thenDragTo: app.windows.firstMatch)
+        }
+        let followed = named("probe-letter", in: app).waitForExistence(timeout: 20)
+        print("WINDOW-SMOKE second file offered: \(followed)")
+        attach(app, "q4-second-file")
+        if !followed { tree(app) }
+        XCTAssertTrue(followed, "The second file is lost behind the first sheet")
         XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    private func named(_ part: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+    }
+
+    private func tree(_ app: XCUIApplication) {
+        print("WINDOW-SMOKE tree " + String(app.debugDescription.prefix(6000)).replacingOccurrences(of: "\n", with: " | "))
     }
 
     private func status(_ app: XCUIApplication) -> String {

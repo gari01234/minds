@@ -16,8 +16,10 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
     let account: WindowAccount
     private var made: WKWebView?
     private var started = false
-    // Files on their way from a page, until the share sheet has them.
+    // Files on their way from a page, and those waiting for the share sheet.
     private var saving: [ObjectIdentifier: URL] = [:]
+    private var saved: [URL] = []
+    private weak var sheet: UIActivityViewController?
 
     init(account: WindowAccount = .personal) {
         self.account = account
@@ -116,16 +118,20 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
     private static let askingPage = """
     <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
     <body style="font:20px -apple-system;padding:120px 20px"><button id="ask">Ask</button> <button id="name">Name</button>
-    <button id="tell">Tell</button> <button id="save">Save</button><p id="out" role="status">ready</p>
+    <button id="tell">Tell</button> <button id="twice">Twice</button> <button id="save">Save</button><p id="out" role="status">ready</p>
     <script>
     const say = t => { document.getElementById('out').textContent = t };
     document.getElementById('ask').onclick = () => say('asked: ' + confirm('Delete this task?'));
     document.getElementById('name').onclick = () => say('named: ' + prompt('New name:', 'Plan'));
     document.getElementById('tell').onclick = () => { alert('Saved.'); say('told') };
+    document.getElementById('twice').onclick = () => say('twice: ' + confirm('First?') + ' ' + confirm('Second?'));
     document.getElementById('save').onclick = () => {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['a;b'], { type: 'text/csv' }));
-      a.download = 'probe-list.csv'; document.body.append(a); a.click(); say('clicked');
+      const save = name => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['a;b'], { type: 'text/csv' }));
+        a.download = name; document.body.append(a); a.click();
+      };
+      save('probe-list.csv'); setTimeout(() => save('probe-letter.csv'), 1500); say('clicked');
     };
     </script></body>
     """
@@ -213,7 +219,8 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
 
     // The app's own box over the page: what was typed ("" without a field), or nil for «Cancel».
     private func ask(_ message: String, over view: WKWebView, cancel: String?, text: String? = nil) async -> String? {
-        await withCheckedContinuation { (answer: CheckedContinuation<String?, Never>) in
+        await withCheckedContinuation { (waiting: CheckedContinuation<String?, Never>) in
+            let answer = PageAnswer(waiting)
             let box = UIAlertController(title: nil, message: message, preferredStyle: .alert)
             if let text {
                 box.addTextField { field in
@@ -222,14 +229,14 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
                 }
             }
             if let cancel {
-                box.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in answer.resume(returning: nil) })
+                box.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in answer.give(nil) })
             }
             let ok = UIAlertAction(title: "OK", style: .default) { [weak box] _ in
-                answer.resume(returning: box?.textFields?.first?.text ?? "")
+                answer.give(box?.textFields?.first?.text ?? "")
             }
             box.addAction(ok)
             box.preferredAction = ok
-            if !present(box, over: view) { answer.resume(returning: nil) }
+            if !present(box, over: view) { answer.give(nil) }
         }
     }
 
@@ -254,8 +261,8 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String) async -> URL? {
-        let all = FileManager.default.temporaryDirectory.appendingPathComponent("FromPages", isDirectory: true)
-        if saving.isEmpty { try? FileManager.default.removeItem(at: all) }
+        let all = FileManager.default.temporaryDirectory.appendingPathComponent(account == .office ? "FromOffice" : "FromPages", isDirectory: true)
+        if saving.isEmpty, saved.isEmpty, !sharing { try? FileManager.default.removeItem(at: all) }
         let folder = all.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -269,13 +276,32 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
     }
 
     func downloadDidFinish(_ download: WKDownload) {
-        guard let file = saving.removeValue(forKey: ObjectIdentifier(download)), let made else { return }
-        _ = present(UIActivityViewController(activityItems: [file], applicationActivities: nil), over: made)
+        guard let file = saving.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        saved.append(file)
+        shareSaved()
+    }
+
+    private var sharing: Bool { sheet?.presentingViewController != nil }
+
+    // One sheet at a time, with everything that is ready; what arrives meanwhile comes with the next one.
+    private func shareSaved() {
+        guard !sharing, saving.isEmpty, !saved.isEmpty, let made else { return }
+        let next = UIActivityViewController(activityItems: saved, applicationActivities: nil)
+        next.completionWithItemsHandler = { [weak self] _, _, _, _ in
+            Task { @MainActor [weak self] in
+                for _ in 0..<30 where self?.sharing == true { try? await Task.sleep(for: .milliseconds(100)) }
+                self?.shareSaved()
+            }
+        }
+        guard present(next, over: made) else { return }
+        sheet = next
+        saved = []
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         saving.removeValue(forKey: ObjectIdentifier(download))
         Self.trace("could not save: " + error.localizedDescription)
+        shareSaved()
         guard let made else { return }
         let words = account == .office
             ? "Die Datei ließ sich nicht sichern. Bitte noch einmal versuchen."
@@ -361,6 +387,22 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
         }
         started = false
     }
+}
+
+// The answer to a page's question reaches it exactly once. A box that vanishes without one counts as «Cancel»;
+// otherwise the page would wait for ever.
+@MainActor
+private final class PageAnswer {
+    private var waiting: CheckedContinuation<String?, Never>?
+
+    init(_ waiting: CheckedContinuation<String?, Never>) { self.waiting = waiting }
+
+    func give(_ text: String?) {
+        waiting?.resume(returning: text)
+        waiting = nil
+    }
+
+    deinit { waiting?.resume(returning: nil) }
 }
 
 // Hosts the one shared web view in whichever tab is showing it. A UIView has a

@@ -123,7 +123,11 @@ test("the app answers what a page asks of its browser: questions, files, mail an
     assert.match(portal.slice(at, at + 340), /guard trusts\(frame\.securityOrigin\)/, question + " only for the account's own pages");
   }
   assert.match(portal, /if action\.shouldPerformDownload \{\s+decisionHandler\(onOurPage \? \.download : \.cancel\)/);
-  assert.match(portal, /UIActivityViewController\(activityItems: \[file\]/);
+  // One share sheet at a time, with everything that is ready; the folder is only emptied when nobody needs it.
+  assert.match(portal, /UIActivityViewController\(activityItems: saved/);
+  assert.match(portal, /if saving\.isEmpty, saved\.isEmpty, !sharing \{ try\? FileManager\.default\.removeItem/);
+  // A box that vanishes without an answer must not leave the page waiting for ever.
+  assert.match(portal, /deinit \{ waiting\?\.resume\(returning: nil\) \}/);
   assert.match(portal, /\["mailto", "tel", "sms"\]/);
   // The page of the simulator test exists in debug builds only.
   const probe = portal.indexOf("private static let askingPage");

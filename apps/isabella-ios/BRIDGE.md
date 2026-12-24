@@ -45,7 +45,7 @@ Con `shell.tabs` en `capabilities`, la web entra en modo app: oculta su propia b
 Esto no pasa por el puente: son funciones normales de la web, y la app las contesta (`FullMINDSView.swift`). Sin ello, WebKit calla y responde «Cancelar» por su cuenta.
 
 - **Preguntas:** `confirm()`, `prompt()` y `alert()` salen como un aviso de la app, con «Cancelar» o «Abbrechen» según la cuenta. Solo para páginas propias, también dentro de un marco.
-- **Archivos:** un enlace con `download` (también `blob:`) abre la hoja de compartir: guardar en Archivos, enviarlo, imprimirlo.
+- **Archivos:** un enlace con `download` (también `blob:`) abre la hoja de compartir: guardar en Archivos, enviarlo, imprimirlo. Si llegan varios, sale una hoja después de otra.
 - **Correo y teléfono:** `mailto:`, `tel:` y `sms:` pasan a Mail, Teléfono y Mensajes.
 - **Archivos de fuera:** si una herramienta dentro de un marco abre un archivo de otra dirección, se abre fuera y la herramienta sigue ahí.
 - **Imprimir** una página no se puede desde la app; la web lo dice.
