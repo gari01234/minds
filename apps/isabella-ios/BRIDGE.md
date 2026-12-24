@@ -40,6 +40,16 @@ Petición: `window.webkit.messageHandlers.windowNative.postMessage({ v: 1, type 
 
 Con `shell.tabs` en `capabilities`, la web entra en modo app: oculta su propia barra y la app muestra la suya (Chat · Ahora · Tiempo · Work · Bandeja). Todas las pestañas muestran **la misma página web** (una sola `WKWebView` que pasa a la pestaña activa). La app elige la sección con el fragmento de la URL (`#section=feed`, `#section=bandeja&view=ideas`, `#section=work&project=…`); si la web quiere abrir una sección de otra pestaña, lo pide con `nav.open`. Lecturas y Thoughts se abren dentro de la pestaña actual desde el menú «•••». La web solo envía `shell.badge` si la app anuncia esa capacidad.
 
+## Lo que una página pide al navegador (desde el 24.12.2026)
+
+Esto no pasa por el puente: son funciones normales de la web, y la app las contesta (`FullMINDSView.swift`). Sin ello, WebKit calla y responde «Cancelar» por su cuenta.
+
+- **Preguntas:** `confirm()`, `prompt()` y `alert()` salen como un aviso de la app, con «Cancelar» o «Abbrechen» según la cuenta. Solo para páginas propias, también dentro de un marco.
+- **Archivos:** un enlace con `download` (también `blob:`) abre la hoja de compartir: guardar en Archivos, enviarlo, imprimirlo. Si llegan varios, sale una hoja después de otra.
+- **Correo y teléfono:** `mailto:`, `tel:` y `sms:` pasan a Mail, Teléfono y Mensajes.
+- **Archivos de fuera:** si una herramienta dentro de un marco abre un archivo de otra dirección, se abre fuera y la herramienta sigue ahí.
+- **Imprimir** una página no se puede desde la app; la web lo dice.
+
 ## Dos cuentas (desde el 07.11.2026)
 
 Como cambiar de usuario en GitHub: **Persönlich** (Window, inicio con código por correo) y **Office** (TBA Office, su propio proyecto de Supabase, inicio con correo y contraseña de la oficina). Cada una guarda su sesión y sus datos; no se copia nada entre ellas.
