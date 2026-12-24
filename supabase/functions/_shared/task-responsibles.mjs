@@ -1,5 +1,5 @@
 // Who carries each task (Work team), so «¿es todo para mí?» has an answer. 08.11.2026: the agenda Isabella
-// reads had no assignees and she told Gari none were recorded, while Work showed Yvonne and Antonia.
+// reads had no assignees and she told Gari none were recorded, while Work showed two colleagues.
 // Sources: the task's assignee text, its main person and the team assignees (minds_work_task_assignees).
 // Best effort: without them the agenda still answers. With a service client pass userId.
 /** @param {any} sb @param {any[]} rows tasks with id, assignee, assignee_person_id @param {{userId?:string}} [o]

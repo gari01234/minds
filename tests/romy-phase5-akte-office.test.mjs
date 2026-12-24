@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   PFLEGE_INSTRUCTIONS,OFFICE_PFLEGE_INSTRUCTIONS,trustedPflegeWorkflow,
   trustedOfficePflegeWorkflow,officeAkteProposals,collectOfficeAkteSources,
-  runOfficeAktePflege
+  runOfficeAktePflege,failureCode
 } from '../supabase/functions/_shared/akte-pflege.mjs';
 
 const P='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -61,6 +61,15 @@ test('Only explicitly dated, source-grounded claims become unconfirmed proposals
   assert.equal(output[0].date,'2026-11-15');
   assert.equal(output[0].quote,'Frist für den Test ist der 15.11.2026.');
 });
+// 24.12.2026: a proposed task had no kind and no source, so no screen of the Office ever showed it; and an old contract brought its old deadlines.
+test('A proposal names its file, a task keeps its due date, and what is over is not proposed any more',()=>{
+  const source={id:'file-p',source_version:'a'.repeat(64),datei:'Vertrag.pdf',text:'Abgabe am 15.11.2026. Abnahme am 20.01.2027. Bitte die Unterlagen bis 12.01.2027 nachreichen.'};
+  const found={fristen:[{titel:'Abgabe',datum:'2026-11-15',quelle:'Vertrag.pdf',grund:'',zitat:'Abgabe am 15.11.2026.'},{titel:'Abnahme',datum:'2027-01-20',quelle:'Vertrag.pdf',grund:'',zitat:'Abnahme am 20.01.2027.'}],
+    aufgaben:[{titel:'Unterlagen nachreichen',faellig:'2027-01-12',quelle:'vertrag.pdf',grund:'Steht im Vertrag.',zitat:'Bitte die Unterlagen bis 12.01.2027 nachreichen.'}]};
+  const out=officeAkteProposals(found,[source],[],'2026-12-24');
+  assert.deepEqual(out.map(x=>[x.memory_type,x.title,x.date,x.due,x.source_name]),[['deadline','Abnahme','2027-01-20',null,'Vertrag.pdf'],['commitment','Unterlagen nachreichen',null,'2027-01-12','Vertrag.pdf']]);
+  assert.equal(officeAkteProposals(found,[source],[],'2027-01-20').length,2,'on the day itself it still counts');
+});
 test('Office Pflege uses German-neutral instructions and its own OIDC, Window untouched',()=>{
   assert.match(PFLEGE_INSTRUCTIONS,/Isabella/);
   assert.match(OFFICE_PFLEGE_INSTRUCTIONS,/KI-Assistenz für gemeinsam berechtigte Office-Projektakten/);
@@ -84,6 +93,41 @@ test('Office Akte never writes anything for projects with no active team',async(
   assert.equal(r.ok,true);
   assert.equal(r.model_runs,0);
   assert.deepEqual(r.projects,[{status:'no_active_team'}]);
+});
+
+// Until 24.12.2026 a failed night left only «error»: last_run_at kept the last good pass, and nobody could say what had happened.
+test('A failed night keeps its reason as a fixed word, the material waits, and a good night clears it',async()=>{
+  const state=[{project_id:P,last_run_at:'2026-12-01T03:30:00Z',metadata:{proposal_count:2}}],usage=[],logs=[];
+  const rows={office_projects:[{id:P,name:'Geheimer Projektname',status:'aktiv'}],office_project_members:[{project_id:P,user_id:A}],office_members:[{user_id:A,is_active:true}],office_romy_akte_maintenance_state:state,minds_work_memory:[],
+    minds_work_files:[{id:'file-p',user_id:A,project_id:P,name:'Vertrag.pdf',source_kind:'pdf',index_status:'indexed',updated_at:'2026-12-20T09:00:00Z',metadata:{}}],
+    minds_work_source_segments:[{file_id:'file-p',project_id:P,source_version:'a'.repeat(64),segment_no:0,content:'Frist: 15.01.2027',locator:{page:1}}]};
+  const sb={rpc:async()=>({data:true,error:null}),from(table){
+    const filters=[];let patch=null;
+    const hit=()=>(rows[table]||[]).filter(x=>filters.every(f=>f(x)));
+    const q={select(){return q},order(){return q},limit(){return q},eq(k,v){filters.push(x=>x[k]===v);return q},in(k,v){filters.push(x=>v.includes(x[k]));return q},gt(k,v){filters.push(x=>x[k]>v);return q},
+      insert(x){if(table==='minds_ai_usage')usage.push(x);return q},update(x){patch=x;return q},
+      async maybeSingle(){return {data:hit()[0]||null,error:null}},
+      then(ok,no){const l=hit();if(patch)for(const x of l)Object.assign(x,patch);return Promise.resolve({data:l,error:null}).then(ok,no)}};
+    return q;
+  }};
+  const night=(callModel,day)=>runOfficeAktePflege({sb,callModel,now:new Date('2026-12-'+day+'T02:30:00Z'),log:(...x)=>logs.push(x)});
+  const quota=Object.assign(Error('model_failed:You exceeded your current quota for «Geheimer Projektname»'),{payload:{model:'m',usage:{input_tokens:5,output_tokens:0}}});
+  assert.equal((await night(async()=>{throw quota},'21')).ok,false);
+  assert.deepEqual([state[0].last_status,state[0].last_run_at,state[0].metadata],['error','2026-12-01T03:30:00Z',{proposal_count:2,error:{code:'model_credit',at:'2026-12-21T02:30:00.000Z'}}]);
+  assert.deepEqual(logs,[['office_akte_pflege_failed','model_credit']]);assert.doesNotMatch(JSON.stringify([state,logs]),/Geheim|quota for/,'neither the log nor the state quotes anything');
+  assert.equal(usage.length,1,'what the failed call used is counted');
+  let written=[];const from=sb.from;sb.from=t=>{const q=from(t);if(t==='minds_work_memory')q.insert=rows=>{written=rows;return q};return q};
+  await night(async()=>({value:{aufgaben:[{titel:'Unterlagen schicken',faellig:'2027-01-12',quelle:'Vertrag.pdf',grund:'Steht im Vertrag.',zitat:'Frist: 15.01.2027'}]},payload:{}}),'22');
+  assert.deepEqual([state[0].last_status,state[0].last_run_at,state[0].metadata],['ok','2026-12-22T02:30:00.000Z',{proposal_count:1}]);
+  assert.deepEqual(written.map(x=>[x.memory_type,x.status,x.metadata.author_kind,x.metadata.kind,x.metadata.faellig,x.metadata.quelle,x.metadata.source_quote]),[['commitment','proposed','system','aufgabe','2027-01-12','Vertrag.pdf','Frist: 15.01.2027']]);
+  // Nothing new any more: an earlier failure must not stay either.
+  state[0].metadata={proposal_count:1,error:{code:'timeout',at:'x'}};await night(async()=>{throw Error('no call without material')},'23');assert.deepEqual([state[0].last_status,state[0].metadata],['nothing_new',{proposal_count:1}]);
+});
+test('The reason is one of a few words',()=>{
+  const e=(m,x={})=>failureCode(Object.assign(Error(m),x));
+  assert.deepEqual([e('model_failed:Rate limit reached'),e('model_failed:503'),e('model_failed:400'),e('model_failed:200',{payload:{status:'incomplete'}}),e('The operation was aborted due to timeout'),e('x',{name:'TimeoutError'}),e('office_akte_register_unavailable'),e('Vertrag.pdf ist kaputt'),failureCode(undefined)],
+    ['model_busy','model_busy','model_failed','model_incomplete','timeout','timeout','office_akte_register_unavailable','unknown','unknown']);
+  let s;try{JSON.parse('{')}catch(x){s=x}assert.equal(failureCode(s),'model_answer_unreadable');
 });
 
 test('Office Docling ingestion rejects revoked member, wrong project and foreign files',async()=>{

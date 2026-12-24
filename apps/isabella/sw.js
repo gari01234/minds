@@ -1,4 +1,4 @@
-const CACHE_NAME = 'isabella-shell-v211';
+const CACHE_NAME = 'isabella-shell-v212';
 const SHELL = [
   './',
   './index.html',
@@ -41,7 +41,7 @@ const SHELL = [
     './calendar-plan.js?v=2',
   './day-layout.js?v=1',
 './voice-output.js?v=2',
-  './app.js?v=153',
+  './app.js?v=154',
   './work-team.js?v=1',
   './datei-vorbereitung.js?v=1',
   './work.js?v=37',
@@ -54,7 +54,7 @@ const SHELL = [
   './time-plan.js?v=3',
   './chat-stream-recovery.js?v=1',
   './final-round.js?v=2',
-  './ai.js?v=65',
+  './ai.js?v=66',
   './ambient.js?v=2',
   './dashboard-model.js?v=5',
   './credit-model.js?v=1',

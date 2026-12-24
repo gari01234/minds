@@ -18,7 +18,7 @@ export function deferredSourceFirstProjectModel(){
     recover_with:"search_work",source_originals_verified:false};
 }
 
-// 08.11.2026: a «¡Gracias!» routed to Work (Bernried) loaded the whole project, 274k characters of
+// 08.11.2026: a «¡Gracias!» routed to Work loaded the whole project, 274k characters of
 // context, and «mueve esta tarea» did it four rounds in a row. A light turn never preloads the project:
 // Isabella reads it with search_work when the answer needs it. Standard and deep turns are unchanged.
 export function lightWorkTurn({route={},background=false,fastAgenda=false,attachments=0,materialDeliverable=false}={}){

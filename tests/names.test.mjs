@@ -6,8 +6,6 @@ import {missingMembers, parser, scriptsOnly, sources, unknownNames} from '../scr
 
 const ts=parser(),skip=ts?false:'typescript is not here (GitHub installs it before this test)';
 const js=(p,text)=>({p,text,server:p.startsWith('supabase')}),names=l=>l.map(f=>f.datei+' '+f.name);
-// Known: these functions are not called any more since Isabella's own messages come from the server (phase 1, step 8).
-const UNUSED=['apps/isabella/app.js normalizeText'];
 
 test('GitHub has the parser, otherwise nobody would check here',()=>{
   assert.ok(ts||!process.env.NAMES_REQUIRED,'typescript is missing in verify.yml');
@@ -16,7 +14,7 @@ test('GitHub has the parser, otherwise nobody would check here',()=>{
 test('No script calls a name that does not exist',{skip},()=>{
   const l=sources();assert.ok(l.length>130,'pages and server: '+l.length);
   assert.ok(l.some(q=>q.p==='apps/isabella/work.js')&&l.some(q=>q.p.endsWith('.html'))&&l.some(q=>q.server&&q.p.endsWith('.ts')));
-  assert.deepEqual([...new Set(names(unknownNames(ts,l)))],UNUSED);
+  assert.deepEqual([...new Set(names(unknownNames(ts,l)))],[]);
 });
 
 test('No script calls a member one of our modules does not offer',{skip},()=>{
