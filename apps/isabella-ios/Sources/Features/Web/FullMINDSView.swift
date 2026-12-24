@@ -133,7 +133,7 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
         a.download = name; document.body.append(a); a.click();
       };
       save('probe-list.csv'); say('clicked');
-      setTimeout(() => { save('probe-letter.csv'); say('clicked twice') }, 1500);
+      setTimeout(() => { save('probe-letter.csv'); say('clicked twice') }, 5000);
     };
     </script></body>
     """

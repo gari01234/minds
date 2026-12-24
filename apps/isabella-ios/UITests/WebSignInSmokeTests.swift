@@ -186,8 +186,9 @@ final class WebSignInSmokeTests: XCTestCase {
         attach(app, "q3-file")
         if !offered { tree(app) }
         XCTAssertTrue(offered, "The saved file is not offered")
-        // The second file came while the sheet of the first was open: it is offered next.
-        sleep(3)
+        // The second file comes while the sheet of the first is open: it is offered next.
+        XCTAssertTrue(page.staticTexts["clicked twice"].waitForExistence(timeout: 40), "The page did not save twice")
+        sleep(2)
         closeSheet(app, showing: "probe-list")
         let followed = named("probe-letter", in: app).waitForExistence(timeout: 20)
         print("WINDOW-SMOKE second file offered: \(followed), page says: \(status(app))")
