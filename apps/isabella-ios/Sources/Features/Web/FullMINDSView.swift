@@ -19,8 +19,8 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
     // Files on their way from a page, and those waiting for the share sheet.
     private var saving: [ObjectIdentifier: URL] = [:]
     private var saved: [URL] = []
-    private var waitsForSheet = false
-    private weak var sheet: UIActivityViewController?
+    private var saveFailed = false
+    private var sharing: Task<Void, Never>?
 
     init(account: WindowAccount = .personal) {
         self.account = account
@@ -243,7 +243,7 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
     }
 
     // Over whatever the app shows right now (a sheet of its own included). False: the page is not on screen.
-    private func present(_ controller: UIViewController, over view: WKWebView) -> Bool {
+    private func present(_ controller: UIViewController, over view: WKWebView, shown: (() -> Void)? = nil) -> Bool {
         guard var top = view.window?.rootViewController else { return false }
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
         if let popover = controller.popoverPresentationController {
@@ -251,7 +251,7 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
             popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
             popover.permittedArrowDirections = []
         }
-        top.present(controller, animated: true)
+        top.present(controller, animated: true, completion: shown)
         return true
     }
 
@@ -264,7 +264,7 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String) async -> URL? {
         let all = FileManager.default.temporaryDirectory.appendingPathComponent(account == .office ? "FromOffice" : "FromPages", isDirectory: true)
-        if saving.isEmpty, saved.isEmpty, !sharing { try? FileManager.default.removeItem(at: all) }
+        if saving.isEmpty, saved.isEmpty, sharing == nil { try? FileManager.default.removeItem(at: all) }
         let folder = all.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -281,40 +281,55 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate,
     func downloadDidFinish(_ download: WKDownload) {
         guard let file = saving.removeValue(forKey: ObjectIdentifier(download)) else { return }
         saved.append(file)
-        shareSaved()
-    }
-
-    private var sharing: Bool { sheet?.presentingViewController != nil }
-
-    // One sheet at a time, with everything that is ready; what arrives meanwhile waits until the sheet is gone.
-    private func shareSaved() {
-        guard !waitsForSheet, !saved.isEmpty else { return }
-        waitsForSheet = true
-        Task { [weak self] in
-            while self?.sharing == true || self?.saving.isEmpty == false { try? await Task.sleep(for: .milliseconds(300)) }
-            self?.waitsForSheet = false
-            self?.offerSaved()
-        }
-    }
-
-    private func offerSaved() {
-        guard !saved.isEmpty, let made else { return }
-        let next = UIActivityViewController(activityItems: saved, applicationActivities: nil)
-        Self.trace("offering " + saved.map(\.lastPathComponent).joined(separator: ", "))
-        if present(next, over: made) { sheet = next }
-        saved = []
+        shareInTurn()
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         saving.removeValue(forKey: ObjectIdentifier(download))
         Self.trace("could not save: " + error.localizedDescription)
-        shareSaved()
-        guard let made else { return }
-        let words = account == .office
-            ? "Die Datei ließ sich nicht sichern. Bitte noch einmal versuchen."
-            : "No se pudo guardar el archivo. Inténtalo otra vez."
-        Task { _ = await ask(words, over: made, cancel: nil) }
+        saveFailed = true
+        shareInTurn()
     }
+
+    private func shareInTurn() {
+        guard sharing == nil else { return }
+        sharing = Task { [weak self] in
+            await self?.shareSaved()
+            self?.sharing = nil
+        }
+    }
+
+    // One sheet after another, each with everything that is ready. The system opens a sheet only when the sheet is
+    // ready itself, and until then nobody seems to present it: so first «shown», then wait until it is gone.
+    private func shareSaved() async {
+        while !saving.isEmpty || !saved.isEmpty || saveFailed {
+            guard let made else { return }
+            if !saving.isEmpty || made.window == nil {
+                await pause()
+            } else if !saved.isEmpty {
+                let files = saved
+                saved = []
+                let sheet = UIActivityViewController(activityItems: files, applicationActivities: nil)
+                let seen = Seen()
+                Self.trace("offering " + files.map(\.lastPathComponent).joined(separator: ", "))
+                guard present(sheet, over: made, shown: { seen.yes = true }) else {
+                    saved = files + saved
+                    await pause()
+                    continue
+                }
+                for _ in 0..<60 where !seen.yes { await pause() }
+                while sheet.presentingViewController != nil { await pause() }
+                Self.trace("sheet gone, it was shown: \(seen.yes)")
+            } else {
+                saveFailed = false
+                _ = await ask(account == .office
+                    ? "Die Datei ließ sich nicht sichern. Bitte noch einmal versuchen."
+                    : "No se pudo guardar el archivo. Inténtalo otra vez.", over: made, cancel: nil)
+            }
+        }
+    }
+
+    private func pause() async { try? await Task.sleep(for: .milliseconds(300)) }
 
     // Same-origin MINDS and Theory are trusted pages. A link elsewhere opens
     // outside the embedded session; subframes keep their ordinary web policy.
@@ -411,6 +426,9 @@ private final class PageAnswer {
 
     deinit { waiting?.resume(returning: nil) }
 }
+
+@MainActor
+private final class Seen { var yes = false }
 
 // Hosts the one shared web view in whichever tab is showing it. A UIView has a
 // single parent, so the active tab takes it over; the page keeps its state.
