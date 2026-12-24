@@ -349,55 +349,7 @@ async function markPresenceSeen(){
       confidence:1,evidence:[{source:'isabella_client',kind:'app_visible',at}],updated_at:at},{onConflict:'user_id,preference_key'});
   }catch{}
 }
-let proactiveCycleBusy=false,proactiveNudgeBusy=false,curiosityBusy=false;
-function proactiveTerms(text){
-  return new Set(normalizeText(String(text||'')).split(/\s+/).filter(x=>x.length>3&&!['tienes','sobre','para','esta','este','unos','conviene','claro','claros','quieres','quieras','ahora'].includes(x)));
-}
-function proactiveSimilarity(a,b){
-  const A=proactiveTerms(a),B=proactiveTerms(b);if(!A.size||!B.size)return 0;
-  let hit=0;for(const x of A)if(B.has(x))hit++;
-  return hit/Math.min(A.size,B.size);
-}
-function recentlyCoveredProactive(reply){
-  const recent=(state.messages||[]).filter(m=>m.role==='assistant').slice(-12);
-  return recent.some(m=>proactiveSimilarity(reply,m.text)>=0.62);
-}
-function recentlyCoveredCuriosity(reply){
-  const recent=(state.messages||[]).filter(m=>m.role==='assistant'&&String(m.text||'').includes('?')).slice(-80);
-  return recent.some(m=>proactiveSimilarity(reply,m.text)>=0.5);
-}
-async function maybeProactiveNudge(){
-  if(proactiveNudgeBusy)return false;
-  try{
-    if(!window.ISABELLA_AI?.nudge)return false;
-    const key='isabella-last-nudge-at',last=Number(localStorage.getItem(key)||0),now=Date.now();
-    if(now-last<6*60*60*1000)return false;
-    proactiveNudgeBusy=true;
-    localStorage.setItem(key,String(now));
-    const result=await window.ISABELLA_AI.nudge(state);
-    const reply=String(result?.reply||'').trim();
-    if(reply&&reply!=='NO_NUDGE'&&!/^NO_NUDGE[.!]?$/i.test(reply)&&!recentlyCoveredProactive(reply)){say('assistant',reply);return true}
-  }catch{}
-  finally{proactiveNudgeBusy=false}
-  return false;
-}
-async function maybeCuriosityQuestion(){
-  if(curiosityBusy)return false;
-  try{
-    const prefs=state.assistantPreferences||base.assistantPreferences;
-    if(prefs.curiosityEnabled===false||!window.ISABELLA_AI?.curiosity)return false;
-    const h=new Date().getHours();if(h<9||h>21)return false;
-    const key='isabella-last-curiosity-at',last=Number(localStorage.getItem(key)||0),now=Date.now();
-    const cadence=Math.max(12,Math.min(168,Number(prefs.curiosityCadenceHours||30)))*60*60*1000;
-    if(now-last<cadence)return false;
-    curiosityBusy=true;
-    localStorage.setItem(key,String(now));
-    const result=await window.ISABELLA_AI.curiosity(state),reply=String(result?.reply||'').trim();
-    if(reply&&reply!=='NO_QUESTION'&&!/^NO_QUESTION[.!]?$/i.test(reply)&&!recentlyCoveredCuriosity(reply)){say('assistant',reply);return true}
-  }catch{}
-  finally{curiosityBusy=false}
-  return false;
-}
+let proactiveCycleBusy=false;
 async function maybePrewarmFeed(){
   try{
     if(!window.ISABELLA_AI?.startFeedRefresh)return;

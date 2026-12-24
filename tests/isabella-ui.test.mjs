@@ -408,14 +408,12 @@ test('Build 41 Feed cache is situational-policy aware and refresh has visible st
   assert.ok(shell.includes('id="feedRefreshStatus"'));
 });
 
-test('Build 29 lets Isabella ask sparse non-sensitive curiosity questions',()=>{
-  const app=read('apps/isabella/app.js');
-  const ai=read('apps/isabella/ai.js');
-  assert.ok(app.includes('function maybeCuriosityQuestion'));
-  assert.ok(app.includes('curiosityCadenceHours'));
-  assert.ok(ai.includes('async function curiosity'));
-  assert.ok(ai.includes('NO_QUESTION'));
-  assert.ok(ai.includes('No preguntes por salud'));
+test('Isabella writes first only from the server, and the switch still turns it off',()=>{
+  const app=read('apps/isabella/app.js'),ai=read('apps/isabella/ai.js'),presence=read('supabase/functions/_shared/isabella-presence.mjs');
+  // Since phase 1, step 8 the browser neither asks nor reminds by itself; what was left of it is gone (24.12.2026).
+  for(const gone of ['maybeCuriosityQuestion','maybeProactiveNudge','recentlyCoveredProactive','recentlyCoveredCuriosity'])assert.ok(!app.includes(gone),gone);
+  assert.doesNotMatch(ai,/async function (curiosity|nudge)/);
+  assert.ok(app.includes('id="curiosityEnabled"'));assert.ok(presence.includes('enabled:value.curiosityEnabled!==false'));
 });
 
 test('Build 29 supports confirmed behavioral self-improvement',()=>{
@@ -623,10 +621,10 @@ test('Build 41 exposes the new situational/productive architecture and fresh PWA
   assert.ok(shell.includes('MINDS · TRABAJO'));
   assert.ok(index.includes('app.css?v=70'));
   assert.ok(index.includes('shell.js?v=113'));
-  assert.ok(index.includes('app.js?v=153'));
+  assert.ok(index.includes('app.js?v=154'));
   assert.ok(index.includes('sync.js?v=pwa41'));
-  assert.ok(index.includes('ai.js?v=65'));
-  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v211'"));
+  assert.ok(index.includes('ai.js?v=66'));
+  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v212'"));
 });
 
 test('Build 41 Ideas transition from proposals into production and durable artifacts',()=>{
@@ -824,9 +822,9 @@ test('Build 48 uses explicit reaction controls and normal text selection',()=>{
 
 test('Build 48 suppresses repeated proactive reminders',()=>{
   const app=read('apps/isabella/app.js'),ai=read('apps/isabella/ai.js');
-  assert.ok(app.includes('recentlyCoveredProactive'));
-  assert.ok(app.includes('proactiveNudgeBusy'));
-  assert.ok(ai.includes('un recordatorio por tema es suficiente'));
+  // One message a day at most, decided on the server (isabella-presence); the browser has no second way to remind.
+  assert.ok(read('supabase/functions/_shared/isabella-presence.mjs').includes('sentToday'));
+  assert.ok(!app.includes('ISABELLA_AI.nudge'));assert.ok(!ai.includes('NO_NUDGE'));
 });
 
 
@@ -1109,15 +1107,10 @@ test('Build 63 permanently canonicalizes Feed preferences to situational persona
   assert.ok(sync.includes('canonicalFeedPreferences(pref.value)'));
 });
 
-test('Build 63 serializes proactive curiosity and refuses resolved legacy Feed questions',()=>{
+test('Build 63 runs one proactive cycle at a time and gives the model the local time',()=>{
   const app=read('apps/isabella/app.js'),ai=read('apps/isabella/ai.js');
-  assert.ok(app.includes('let proactiveCycleBusy=false,proactiveNudgeBusy=false,curiosityBusy=false'));
+  assert.ok(app.includes('let proactiveCycleBusy=false;'));
   assert.ok(app.includes('if(proactiveCycleBusy)return'));
-  assert.ok(app.includes('if(curiosityBusy)return false'));
-  assert.ok(app.indexOf("localStorage.setItem(key,String(now));")<app.indexOf("window.ISABELLA_AI.curiosity(state)"));
-  assert.ok(app.includes('recentlyCoveredCuriosity(reply)'));
-  assert.ok(ai.includes('No preguntes por categorías de contenido del Feed'));
-  assert.ok(ai.includes('usa search_memory'));
   assert.ok(ai.includes('current_local_time'));
   assert.ok(ai.includes('current_daypart'));
 });

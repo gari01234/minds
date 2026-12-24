@@ -68,7 +68,7 @@ export const DREAM_INSTRUCTIONS=[
   '- Un comentario de paso nunca pisa algo que Gari decidió o afirmó claramente.',
   '- No borres hechos: lo antiguo se marca «reemplazado» con fecha. Devuelve solo las páginas que cambian, completas (resumen y todos sus hechos).',
   '- Nunca copies contraseñas, números de cuenta o tarjeta, tokens ni números de documentos de identidad. Tampoco guardes inferencias sobre salud, sexualidad, religión, política, origen o situación económica; solo lo que Gari dijo explícitamente sobre sí mismo y si sirve para acompañarlo mejor.',
-  '- Los proyectos de arquitectura (Bernried, Schwarz…) tienen su propia Projektakte: aquí no copies sus datos técnicos; como mucho, cómo los vive Gari.',
+  '- Los proyectos de arquitectura tienen su propia Projektakte: aquí no copies sus datos técnicos; como mucho, cómo los vive Gari.',
   '- Resúmenes automáticos, avisos y confirmaciones de la app no son conversación: ignóralos.',
   '- Hipótesis: como mucho 3, solo patrones con evidencia en lo que Gari dijo o hizo, con una cita literal breve. Son hipótesis: Gari las confirma o las rechaza. No repitas una que ya está en el modelo personal.',
   '- Hilos: como mucho 2. Algo que Gari dijo y que quedó abierto o que merece volver a conversarse, con su cita literal (máximo 200 caracteres). Nunca tareas, citas ni agenda (eso ya lo cubren otras partes), nunca algo que él cerró, nunca algo que ya está en los hilos abiertos. dias_vigencia entre 3 y 14.',

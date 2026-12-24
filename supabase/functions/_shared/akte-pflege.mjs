@@ -272,6 +272,20 @@ export function officeAkteProposals(result,sources,existingTitles=[]){
   return out;
 }
 
+/* Why a pass failed, as a fixed word (24.12.2026): last_run_at keeps only the last good pass, so until now a failed night said nothing about its
+   reason. Never the message itself: it may quote a prompt, a title or a file name. */
+export function failureCode(e){
+  const m=String(e?.message??e??'');
+  if(/^office_[a-z_]{3,60}$/.test(m))return m;
+  if(m.startsWith('model_failed')){
+    if(e?.payload?.status==='incomplete')return 'model_incomplete';
+    return /quota|billing|credit/i.test(m)?'model_credit':/rate.?limit|overloaded|\b(429|503)\b/i.test(m)?'model_busy':'model_failed';
+  }
+  if(e instanceof SyntaxError)return 'model_answer_unreadable';
+  if(/^(Timeout|Abort)Error$/.test(String(e?.name||''))||/timed? ?out|aborted/i.test(m))return 'timeout';
+  return 'unknown';
+}
+
 export async function runOfficeAktePflege({sb,callModel,now=new Date(),model=PFLEGE_MODEL,log=()=>{}}){
   const at=iso(now);
   const projects=await officeRows(sb.from('office_projects').select('id,name,status')
@@ -294,14 +308,15 @@ export async function runOfficeAktePflege({sb,callModel,now=new Date(),model=PFL
     if(claim.error)throw Error('office_akte_claim_unavailable');
     if(claim.data!==true){report.push({status:'already_claimed'});continue}
     const stateRow=await sb.from('office_romy_akte_maintenance_state')
-      .select('last_run_at').eq('project_id',project.id).maybeSingle();
+      .select('last_run_at,metadata').eq('project_id',project.id).maybeSingle();
     if(stateRow.error)throw Error('office_akte_state_unavailable');
     const since=stateRow.data?.last_run_at||iso(now.getTime()-FIRST_RUN_DAYS*864e5);
+    const {error:_earlier,...kept}=stateRow.data?.metadata||{};
     try{
       const files=await collectOfficeAkteSources(sb,project.id,since);
       if(!files.length){
         await officeRows(sb.from('office_romy_akte_maintenance_state').update({
-          last_run_at:at,last_status:'nothing_new',lease_until:null,updated_at:at
+          last_run_at:at,last_status:'nothing_new',lease_until:null,metadata:kept,updated_at:at
         }).eq('project_id',project.id).select('project_id'),'office_akte_noop');
         report.push({status:'nothing_new'});continue;
       }
@@ -333,9 +348,11 @@ export async function runOfficeAktePflege({sb,callModel,now=new Date(),model=PFL
       report.push({status:'ok',proposed:proposals.length});
     }catch(e){
       // Never emit model prompts, project titles, file names or colleague data to logs.
-      log('office_akte_pflege_failed','project_processing_failed');
+      const code=failureCode(e);
+      log('office_akte_pflege_failed',code);
+      if(e&&e.payload)await recordUsage(sb,author,project.id,e.payload,model);
       await sb.from('office_romy_akte_maintenance_state').update({
-        last_status:'error',lease_until:null,updated_at:at
+        last_status:'error',lease_until:null,metadata:{...kept,error:{code,at}},updated_at:at
       }).eq('project_id',project.id);
       report.push({status:'error'});
     }

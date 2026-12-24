@@ -66,7 +66,7 @@ test('Estilos: solo colores del sistema; la caché sube con los archivos',()=>{
   assert.ok(nuevo.length>200);
   assert.doesNotMatch(nuevo,/#[0-9a-f]{3,6}\b|rgb\(/i);
   const html=read('apps/isabella/index.html'),sw=read('apps/isabella/sw.js');
-  for(const v of ['./app.js?v=153','./work.js?v=37','./ai.js?v=65','./chat-apple-finish.css?v=2']){assert.ok(html.includes(v),v);assert.ok(sw.includes("'"+v+"'"),v)}
-  assert.match(sw,/const CACHE_NAME = 'isabella-shell-v211';/);
+  for(const v of ['./app.js?v=154','./work.js?v=37','./ai.js?v=66','./chat-apple-finish.css?v=2']){assert.ok(html.includes(v),v);assert.ok(sw.includes("'"+v+"'"),v)}
+  assert.match(sw,/const CACHE_NAME = 'isabella-shell-v212';/);
   assert.match(read('.github/workflows/verify.yml'),/run: node tests\/browser-pasos-visibles\.cjs/);
 });

@@ -15,7 +15,7 @@ export function isSimpleAgendaMutation(message){
  if(dateRef.test(t)&&/\b(te has confundido|te confundiste|fecha incorrecta|fecha est[aá] mal|corrige la fecha|día equivocado|dia equivocado)\b/i.test(t))
    return true;
  if(!action.test(t))return false;
- // Natural speech: "agrega para mañana proyecto Bernried hacer un
+ // Natural speech: "agrega para mañana proyecto Haus am Hang hacer un
  // Besprechungsnotiz" is a calendar task despite lacking "tarea".
  return object.test(t)||dateRef.test(calendarDateReferenceText(t))&&
    /\b(proyecto|projekt|para|hacer|terminar|revisar|preparar|calendario|agenda)\b/i.test(t);

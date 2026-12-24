@@ -17,7 +17,7 @@ export const OFFICE_TOOLS = Object.freeze([
     description: "Propose a new task in the Planner of an Office project; the whole project team sees it. Always a proposal that the member confirms. For the member's own private to-dos use create_task instead. Give the project as the member names it; a bucket and an assignee only when named or obvious from the conversation. Dates as YYYY-MM-DD.",
     strict: false,
     parameters: { type: "object", properties: {
-      project: { type: "string", description: "Project name or number as the member says it, e.g. «Bernried» or «2608»." },
+      project: { type: "string", description: "Project name or number as the member says it, e.g. «Haus am Hang» or «2701»." },
       title: { type: "string" },
       bucket: { type: "string", description: "Optional: name of the Planner bucket (column)." },
       assignee: { type: "string", description: "Optional: name of the project team member who is responsible." },
@@ -80,7 +80,7 @@ export const OFFICE_TOOLS = Object.freeze([
     description: "Propose asking a colleague in the Office for something (an Anfrage): to check, deliver, confirm or answer something, mostly about a shared project. Her own assistant presents it to her; she answers, does it or declines, and you will see the answer. Always a proposal the member confirms. Write only what the member wants the colleague to know, never anything personal about the member.",
     strict: false,
     parameters: { type: "object", properties: {
-      an: { type: "string", description: "The colleague as the member names them, e.g. «Antonia»." },
+      an: { type: "string", description: "The colleague as the member names them, e.g. «Anna»." },
       project: { type: "string", description: "Optional: the shared project, name or number. The colleague must be in its team." },
       titel: { type: "string", description: "In German, a short subject, e.g. «Fensterliste prüfen»." },
       text: { type: "string", description: "In German, the request in the member's words, with the context the colleague needs." },

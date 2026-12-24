@@ -203,12 +203,6 @@ async function ask(message,state,options={}){
 async function brief(state){
   return ask("Prepara mi briefing de la mañana. Incluye: 1) eventos y tareas pendientes de hoy, 2) pronóstico breve del clima usando la ubicación configurada si existe y sin inventar ubicación, y 3) como máximo tres observaciones situacionales derivadas de mi agenda, pendientes, proyectos y contexto que realmente merezcan atención. No incluyas noticias generales ni contenido por intereses. No propongas cambios ni crees tareas en este resumen.",state,{background:true});
 }
-async function nudge(state){
-  return ask("Evalúa si existe exactamente un seguimiento personal u operativo que valga la pena traerme ahora: algo pendiente, una respuesta esperada, una tarea que estoy dejando atrás, una cita cercana o algo significativo que te conté y que razonablemente merezca seguimiento. Revisa también los mensajes recientes: si Isabella ya recordó ese mismo evento, tarea o asunto recientemente, NO lo repitas aunque puedas reformularlo; un recordatorio por tema es suficiente salvo que exista un cambio material. Si no hay nada suficientemente útil, responde exactamente NO_NUDGE. Si sí lo hay, escribe solo un mensaje breve y natural, sin crear ni modificar nada.",state,{background:true});
-}
-async function curiosity(state){
-  return ask("Evalúa si falta UNA preferencia operativa concreta que de verdad mejoraría cómo Isabella ayuda al usuario. Antes de preguntar, revisa la conversación reciente, las reglas de comportamiento confirmadas y la memoria disponible; usa search_memory si existe una posibilidad razonable de que esa preferencia ya se haya hablado. No vuelvas a preguntar una preferencia ya respondida aunque no esté formulada como regla. No preguntes por categorías de contenido del Feed, noticias, arquitectura, arte, tecnología u ocio: el Feed ya está definido como situacional, personal y productivo, no como un feed de intereses. Tampoco reabras cómo proteger bloques de concentración si ya existe una preferencia sobre cuándo Isabella puede escribir. No preguntes por salud, religión, política, sexualidad, finanzas, contraseñas, ubicación exacta ni otros datos sensibles. Si no hay una pregunta nueva, claramente útil y todavía no resuelta, responde exactamente NO_QUESTION. Si sí la hay, escribe únicamente una pregunta breve y conversacional.",state,{background:true});
-}
 async function listSkills(){
   if(!sb)return [];
   const {data:{session}}=await sb.auth.getSession();
@@ -469,5 +463,5 @@ async function transcribe(blob){
   if(!response.ok)throw new Error(data?.detail||data?.error||'No pude transcribir el audio.');
   return String(data?.text||'').trim();
 }
-window.ISABELLA_AI={ask,brief,nudge,curiosity,transcribe,listSkills,feed,startFeedRefresh,waitForFeedRefresh,feedJobStatus,startResearch,loadResearchReady,feedStory,createArtifact,ideaWork,ideas,sofiaSurface,loadSurface};
+window.ISABELLA_AI={ask,brief,transcribe,listSkills,feed,startFeedRefresh,waitForFeedRefresh,feedJobStatus,startResearch,loadResearchReady,feedStory,createArtifact,ideaWork,ideas,sofiaSurface,loadSurface};
 })();
