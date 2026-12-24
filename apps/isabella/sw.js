@@ -1,4 +1,4 @@
-const CACHE_NAME = 'isabella-shell-v210';
+const CACHE_NAME = 'isabella-shell-v211';
 const SHELL = [
   './',
   './index.html',
@@ -16,7 +16,7 @@ const SHELL = [
   './dashboard-95-2.css?v=3',
   './work-team.css?v=1',
   './work-buckets.css?v=1',
-  './work-apple.css?v=1',
+  './work-apple.css?v=2',
   './work-polish.css?v=1',
   './minds-unified-surface.css?v=2',
   './voice-output.css?v=6',
@@ -44,7 +44,7 @@ const SHELL = [
   './app.js?v=153',
   './work-team.js?v=1',
   './datei-vorbereitung.js?v=1',
-  './work.js?v=36',
+  './work.js?v=37',
   './ahora.js?v=1',
   './bandeja.js?v=1',
   './sync.js?v=pwa41',

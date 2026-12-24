@@ -8,8 +8,8 @@ const html=fs.readFileSync(new URL('../apps/isabella/index.html',import.meta.url
 const sw=fs.readFileSync(new URL('../apps/isabella/sw.js',import.meta.url),'utf8');
 
 test('Work uses updated visual system without changing other MINDS screens',()=>{
- assert.match(html,/work-apple\.css\?v=1/);
- assert.match(sw,/work-apple\.css\?v=1/);
+ assert.match(html,/work-apple\.css\?v=2/);
+ assert.match(sw,/work-apple\.css\?v=2/);
  assert.match(styles,/body\[data-section="work"\]/);
  assert.match(styles,/\.modal:has\(\.work-bucket-editor\)/);
  assert.match(styles,/--work-accent:#007aff/);
@@ -25,7 +25,7 @@ test('real cards use clear due dates, inline calendar icon, and visible assignee
  const runner=vm.runInNewContext('(()=>{'+code+';return taskCard})()',{
   taskChecklist:t=>t.checklist||[],
   taskAttachments:t=>t.attachments||[],
-  cachedWorkUrl:()=>'',localIso:()=> '2026-10-31',
+  workSignedCache:new Map(),localIso:()=> '2026-10-31',
   team:[{id:'person-1',name:'Yvonne Beispiel'}],
   esc:s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')
  });
@@ -55,4 +55,14 @@ test('task icons have no external downloads or untrusted inline HTML',()=>{
  assert.match(source,/viewBox="0 0 24 24"/);
  assert.doesNotMatch(source,/lucide\.js|fontawesome|cdn\.jsdelivr.*work/);
  assert.match(source,/aria-label="Verantwortlich:/);
+});
+test('a picture on a task: the board draws at once, the picture follows; a missing one leaves the card without it',async()=>{
+ const from=source.indexOf('const IMAGE_VALID='),end=source.indexOf('async function renderPlanner(',from);assert.ok(from>0&&end>from);
+ let asked=0,missing=false;const img=path=>({dataset:{workTaskImage:path},isConnected:true,hidden:false}),root=l=>({querySelectorAll:()=>l});
+ const api=vm.runInNewContext('(()=>{const workSignedCache=new Map();'+source.slice(from,end)+';return {cachedWorkUrl,hydratePlannerImages}})()',{console:{warn(){}},document:{},
+  sb:{storage:{from:bucket=>{assert.equal(bucket,'minds-work');return {createSignedUrl:async path=>{asked++;return missing?{data:null,error:{message:'not found'}}:{data:{signedUrl:'https://storage.example/'+path},error:null}}}}}}});
+ assert.equal(api.cachedWorkUrl('a.jpg'),'');const first=img('a.jpg');await api.hydratePlannerImages(root([first]));
+ assert.equal(first.src,'https://storage.example/a.jpg');assert.equal(first.dataset.loaded,'1');assert.equal(api.cachedWorkUrl('a.jpg'),first.src);
+ await api.hydratePlannerImages(root([img('a.jpg')]));assert.equal(asked,1,'the address is reused');
+ missing=true;const gone=img('b.jpg');await api.hydratePlannerImages(root([gone]));assert.equal(gone.hidden,true);assert.equal(gone.src,undefined);
 });

@@ -756,9 +756,20 @@ function taskCard(t){
   </article>`
 }
 
+/* Images on cards: the board draws at once, the pictures follow. An address is valid for an hour and is reused until then, so a redrawn board
+   does not flicker. If the picture is not there (any more), the card stays without it. */
+const IMAGE_VALID=3600;
+function cachedWorkUrl(path){const m=workSignedCache.get(path);if(!m)return '';if(m.until>Date.now())return m.url;workSignedCache.delete(path);return ''}
+async function workSignedUrl(path){
+  const cached=cachedWorkUrl(path);if(cached)return cached;
+  try{
+    const {data,error}=await sb.storage.from('minds-work').createSignedUrl(path,IMAGE_VALID);if(error||!data?.signedUrl)return '';
+    workSignedCache.set(path,{url:data.signedUrl,until:Date.now()+(IMAGE_VALID-300)*1000});return data.signedUrl;
+  }catch(error){console.warn('Image on the card',error?.message||error);return ''}
+}
 async function hydratePlannerImages(root=document){
   const imgs=[...root.querySelectorAll?.('[data-work-task-image],[data-work-edit-image]')||[]].filter(x=>!x.dataset.loaded);
-  await Promise.all(imgs.map(async img=>{const path=img.dataset.workTaskImage||img.dataset.workEditImage;if(!path)return;const url=await workSignedUrl(path);if(url&&img.isConnected){img.src=url;img.dataset.loaded='1'}}));
+  await Promise.all(imgs.map(async img=>{const path=img.dataset.workTaskImage||img.dataset.workEditImage;if(!path)return;const url=await workSignedUrl(path);if(!img.isConnected)return;if(url){img.src=url;img.dataset.loaded='1'}else img.hidden=true}));
 }
 async function renderPlanner(){
   await loadPlanner();team=await window.MINDS_WORK_TEAM.members(project.id);const body=$('#workBody'),unbucketed=tasks.some(t=>!t.work_bucket_id),columns=[...(unbucketed?[{id:'__none',name:'Ohne Bucket',virtual:true}]:[]),...buckets];

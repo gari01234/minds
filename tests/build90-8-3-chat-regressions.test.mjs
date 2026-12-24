@@ -56,5 +56,5 @@ test('90.8.3: menu reports current release and PWA pins all changed assets',()=>
   for(const asset of ['app.js?v=153','ai.js?v=65','shell.js?v=113','sync.js?v=pwa41']){
     assert.ok(html.includes(asset));assert.ok(sw.includes(asset));
   }
-  assert.ok(sw.includes('isabella-shell-v210'));
+  assert.ok(sw.includes('isabella-shell-v211'));
 });
