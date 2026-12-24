@@ -105,6 +105,27 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate 
         Self.trace("could not load: " + error.localizedDescription)
     }
 
+    #if DEBUG
+    // The simulator test of what a page asks of its browser: a question, a name, a file to save.
+    private static let showsAskingPage = ProcessInfo.processInfo.arguments.contains("-WindowUITestPageAsks")
+    private static let askingPage = """
+    <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+    <body style="font:20px -apple-system;padding:120px 20px"><button id="ask">Ask</button> <button id="name">Name</button>
+    <button id="tell">Tell</button> <button id="save">Save</button><p id="out" role="status">ready</p>
+    <script>
+    const say = t => { document.getElementById('out').textContent = t };
+    document.getElementById('ask').onclick = () => say('asked: ' + confirm('Delete this task?'));
+    document.getElementById('name').onclick = () => say('named: ' + prompt('New name:', 'Plan'));
+    document.getElementById('tell').onclick = () => { alert('Saved.'); say('told') };
+    document.getElementById('save').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['a;b'], { type: 'text/csv' }));
+      a.download = 'probe-list.csv'; document.body.append(a); a.click(); say('clicked');
+    };
+    </script></body>
+    """
+    #endif
+
     // Debug builds only (the simulator smoke test reads these lines from the system log).
     private static func trace(_ message: String) {
         #if DEBUG
@@ -122,6 +143,12 @@ final class MINDSWebPortalSession: NSObject, WKNavigationDelegate, WKUIDelegate 
     func show(section: String, extra: [String: String] = [:]) {
         guard sections.contains(section),
               let url = Self.sectionURL(section, extra: extra, home: startURL, allowed: sections) else { return }
+        #if DEBUG
+        if Self.showsAskingPage {
+            if !started { started = true; webView.loadHTMLString(Self.askingPage, baseURL: startURL) }
+            return
+        }
+        #endif
         if !started {
             started = true
             Self.trace("opening " + url.absoluteString)

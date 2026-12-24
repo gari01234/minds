@@ -132,6 +132,62 @@ final class WebSignInSmokeTests: XCTestCase {
         attach(app, "o3-back-to-personal")
     }
 
+    // What a page asks of its browser: a question, a name, a message, a file to save.
+    // The page is a small one of our own (debug builds only); nothing is sent anywhere.
+    func testAPageCanAskAndSaveAFile() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-WindowUITestWebOnly", "-WindowUITestPageAsks"]
+        app.launch()
+        let page = app.webViews
+        let ask = page.buttons["Ask"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 60), "The page did not appear")
+
+        ask.tap()
+        let yes = app.alerts.buttons["OK"]
+        let asked = yes.waitForExistence(timeout: 10)
+        print("WINDOW-SMOKE question shown: \(asked), page says: \(status(app))")
+        attach(app, "q1-question")
+        XCTAssertTrue(asked, "confirm() shows nothing")
+        XCTAssertTrue(app.alerts.staticTexts["Delete this task?"].exists, "The question itself")
+        yes.tap()
+        XCTAssertTrue(page.staticTexts["asked: true"].waitForExistence(timeout: 10), "OK did not reach the page")
+        ask.tap()
+        let no = app.alerts.buttons["Cancelar"]
+        XCTAssertTrue(no.waitForExistence(timeout: 10), "No way to cancel")
+        no.tap()
+        XCTAssertTrue(page.staticTexts["asked: false"].waitForExistence(timeout: 10), "Cancel did not reach the page")
+
+        page.buttons["Name"].tap()
+        let field = app.alerts.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "prompt() shows nothing")
+        field.tap()
+        field.typeText(" 2")
+        attach(app, "q2-name")
+        app.alerts.buttons["OK"].tap()
+        let named = page.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'named: ' AND label CONTAINS ' 2'")).firstMatch
+        XCTAssertTrue(named.waitForExistence(timeout: 10), "The typed name did not reach the page: \(status(app))")
+
+        page.buttons["Tell"].tap()
+        XCTAssertTrue(app.alerts.staticTexts["Saved."].waitForExistence(timeout: 10), "alert() shows nothing")
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(page.staticTexts["told"].waitForExistence(timeout: 10))
+
+        page.buttons["Save"].tap()
+        // The share sheet names the file.
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'probe-list'")).firstMatch
+        let offered = file.waitForExistence(timeout: 30)
+        print("WINDOW-SMOKE file offered: \(offered), page says: \(status(app))")
+        attach(app, "q3-file")
+        if !offered { print("WINDOW-SMOKE tree " + String(app.debugDescription.prefix(6000)).replacingOccurrences(of: "\n", with: " | ")) }
+        XCTAssertTrue(offered, "The saved file is not offered")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
+    private func status(_ app: XCUIApplication) -> String {
+        let l = app.webViews.staticTexts.allElementsBoundByIndex.map(\.label)
+        return l.last ?? "?"
+    }
+
     private func firstWebInput(_ app: XCUIApplication, timeout: TimeInterval) -> XCUIElement? {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
