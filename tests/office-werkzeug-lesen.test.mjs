@@ -38,12 +38,13 @@ test('the Office function is called with the member\'s session and its answer is
   assert.deepEqual(JSON.parse(gesehen.init.body),{werkzeug:'vergabe',project:'T-01'});
   assert.deepEqual(r,{ok:true,data:{version:'werkzeug-lesen-1',status:'ok',werkzeug:'vergabe'}});
   assert.match(chat,/\}else if\(call\.name==="read_project_werkzeug"\)\{/);
-  assert.match(chat,/"office-werkzeug-lesen",anfrage\)\.catch\(\(\)=>\(\{ok:false,error:"function_unavailable"\}\)\);\n\s+result=r\?\.ok&&r\.data&&typeof r\.data==="object"\?r\.data:\{status:"unavailable"/);
+  assert.match(chat,/"office-werkzeug-lesen",anfrage\)\.catch\(\(\)=>\(\{ok:false,error:"function_unavailable"\}\)\);\n\s+return r\?\.ok&&r\.data&&typeof r\.data==="object"\?r\.data:\{status:"unavailable"/);
+  assert.match(chat,/result=await readOfficeWerkzeug\(req,anfrage,"Say you could not read the tool right now; never guess its content\."\);/);
   assert.match(chat,/authorization:req\.headers\.get\("Authorization"\)\|\|"",apikey,timeoutMs:30000\}/,'the member\'s own session, never the service key');
 });
 
 test('reading is allowed without a card, but what comes back is colleagues\' data, never her memory',()=>{
-  assert.match(chat,/propose_contact_schedule:"confirm",read_project_werkzeug:"allow"\n\};/);
+  assert.match(chat,/propose_contact_schedule:"confirm",read_project_werkzeug:"allow",read_vorschriften:"allow"\n\};/);
   assert.match(chat,/if\(call\.name==="read_project_werkzeug"\)sourceTainted=true;/);
 });
 

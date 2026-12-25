@@ -134,7 +134,7 @@ async function ask(message,state,options={}){
         read_work_file:['📄 {Wer} liest ein Dokument …','Dokument gelesen'],search_work_threads:['🧵 {Wer} liest in den Threads …','Threads gelesen'],
         office_anleitung:['📖 {Wer} liest in der Anleitung des Office …','Anleitung gelesen'],
         read_project_changes:['🔄 {Wer} prüft, was sich in den Projekten geändert hat …','Änderungen geprüft'],
-        read_project_list:['📋 {Wer} liest die Liste …','Liste gelesen'],read_project_werkzeug:['🧰 {Wer} liest im Werkzeug des Projekts …','Werkzeug gelesen'],propose_list_rows:['📋 {Wer} bereitet Zeilen für die Liste vor …','Zeilen vorbereitet'],
+        read_project_list:['📋 {Wer} liest die Liste …','Liste gelesen'],read_project_werkzeug:['🧰 {Wer} liest im Werkzeug des Projekts …','Werkzeug gelesen'],read_vorschriften:['⚖️ {Wer} liest in den Vorschriften …','Vorschriften gelesen'],propose_list_rows:['📋 {Wer} bereitet Zeilen für die Liste vor …','Zeilen vorbereitet'],
         create_task:['🗓️ {Wer} bereitet die Aufgabe vor …','Aufgabe vorbereitet'],create_planner_task:['🗓️ {Wer} bereitet die Aufgabe vor …','Aufgabe vorbereitet'],
         share_to_wissen:['📚 {Wer} bereitet den Beitrag fürs Wissen vor …','Beitrag vorbereitet'],
         send_anfrage:['✉️ {Wer} bereitet die Anfrage vor …','Anfrage vorbereitet'],answer_anfrage:['✉️ {Wer} bereitet die Antwort vor …','Antwort vorbereitet'],
