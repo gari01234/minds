@@ -3,11 +3,16 @@
 // tests/minds-credit.test.mjs enforces it.
 /* credit-model:begin */
 // OpenAI list prices, USD per 1M tokens (standard tier). Update when OpenAI changes them.
-const PRICES_AS_OF='2026-10-31';
+const PRICES_AS_OF='2026-12-27';
 const PRICE_TABLE=[
   {id:'gpt-5.6-luna',input:0.20,cached:0.02,output:1.20},
   {id:'gpt-5.6-terra',input:2,cached:0.20,output:12},
-  {id:'gpt-5.6-sol',input:4,cached:0.40,output:20},
+  {id:'gpt-5.6-sol',input:5,cached:0.50,output:30},
+  {id:'gpt-6-luna',input:0.10,cached:0.01,output:0.50},
+  {id:'gpt-6.1-terra',input:1,cached:0.05,output:5},
+  {id:'gpt-6.2-sol',input:2,cached:0.10,output:10},
+  {id:'gpt-6.2-astra',input:8,cached:0.40,output:40},
+  {id:'gpt-6.3-astra',input:8,cached:0.40,output:40},
   {id:'gpt-6-astra',input:10,cached:1,output:50},
   {id:'text-embedding-3-small',input:0.02,cached:0.02,output:0}
 ];
@@ -16,13 +21,9 @@ const LONG_CONTEXT_INPUT=272000;
 function priceFor(model){
   const m=String(model||'').trim().toLowerCase();
   if(!m)return null;
-  if(m.startsWith('gpt-5.6-luna'))return PRICE_TABLE[0];
-  if(m.startsWith('gpt-5.6-terra'))return PRICE_TABLE[1];
   // The bare gpt-5.6 alias routes to Sol.
-  if(m==='gpt-5.6'||m.startsWith('gpt-5.6-sol')||/^gpt-5\.6-\d{4}/.test(m))return PRICE_TABLE[2];
-  if(m.startsWith('gpt-6-astra'))return PRICE_TABLE[3];
-  if(m.startsWith('text-embedding-3-small'))return PRICE_TABLE[4];
-  return null;
+  if(m==='gpt-5.6'||/^gpt-5\.6-\d{4}/.test(m))return PRICE_TABLE.find(p=>p.id==='gpt-5.6-sol');
+  return PRICE_TABLE.find(p=>m===p.id||m.startsWith(p.id+'-'))||null;
 }
 function tokensOf(row){
   let input=Math.max(0,Number(row&&row.input_tokens)||0);
