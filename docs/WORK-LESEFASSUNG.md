@@ -6,7 +6,7 @@ Gari: «que la IA lea planos, imágenes, modelos y archivos grandes del Desktop 
 
 | Datei | Wie | Wo |
 |---|---|---|
-| PDF und Bilder (png, jpg, webp, gif) bis 48 MB, ohne Docling | Das Dokumentmodell (Terra, `documentModel`) liest die Datei einmal: aller Text wörtlich, Seite für Seite («## Seite N»), Zeichnungen, Pläne und Fotos sachlich beschrieben (Plankopf, Maßstab, Räume und Flächen, Maße, Materialien, Hinweise; bei Fotos Bauteil, Zustand, Mängel). | `supabase/functions/_shared/work-lesefassung.mjs` |
+| PDF und Bilder (png, jpg, webp, gif) bis 48 MB, ohne Docling | Das Lesemodell (GPT-6.1 Terra, `LESEFASSUNG_MODEL`) liest die Datei einmal: aller Text wörtlich, Seite für Seite («## Seite N»), Zeichnungen, Pläne und Fotos sachlich beschrieben (Plankopf, Maßstab, Räume und Flächen, Maße, Materialien, Hinweise; bei Fotos Bauteil, Zustand, Mängel). | `supabase/functions/_shared/work-lesefassung.mjs` |
 | bis 20 MB | Die Datei geht inline an das Modell (wie bisher bei den Claims). | |
 | 20–48 MB | Das Modell holt die Datei über eine signierte URL (15 min); die Funktion hält kein großes Base64. | |
 | HEIC/HEIF (iPhone) | Der Browser wandelt beim Hochladen in JPEG um (Safari kann das; Chrome/Edge unter Windows nicht – dann bleibt das Original und ein Hinweis erscheint). | `apps/isabella/datei-vorbereitung.js` |
@@ -20,13 +20,13 @@ Gari: «que la IA lea planos, imágenes, modelos y archivos grandes del Desktop 
 - Als Quelltext in `minds_work_source_segments`: `locator_class: unverified_page`, `coverage: partial_text`, Seiten als `page_text` mit `{page, verified:false, reading:"model"}`, ein Bild als `unpaged_text`. Extractor `openai-lesefassung:<modell>` bzw. `ifc-auszug-v1`.
 - Die Claims werden aus dem gelesenen Text gezogen (wie bei Docling), nicht ein zweites Mal aus der Datei.
 - Einmal lesen: Hat eine Version schon Quelltext, wird er bei einem neuen Versuch wiederverwendet; es wird nicht noch einmal bezahlt.
-- Kosten in `minds_ai_usage` mit `feature: "work_source_reading"`.
+- Kosten in `minds_ai_usage` mit `feature: "work_source_reading"`. Eine Datei wird einmal gelesen; der Prompt-Cache ist dafür aus (`prompt_cache_options.mode: "explicit"`), weil OpenAI das Schreiben seit GPT-5.6 mit dem 1,25-Fachen berechnet. `metadata.cache_write_tokens` hält fest, dass nichts geschrieben wurde.
 - Schlägt das Lesen fehl, bleibt eine Datei bis 20 MB beim bisherigen Weg (Claims direkt aus der Datei); eine größere wartet (`lesefassung_failed`).
 
 ## Schalter
 
 - `WORK_LESEFASSUNG=off` schaltet das Lesen ab (dann wie vorher).
-- `WORK_LESEFASSUNG_MODEL` setzt ein anderes Modell; sonst `documentModel` (Terra; `OPENAI_DEEP_MODEL=gpt-5.6-luna` stellt auf Luna).
+- `WORK_LESEFASSUNG_MODEL` setzt ein anderes Modell; sonst `LESEFASSUNG_MODEL` (seit 28.12.2026 GPT-6.1 Terra, unabhängig vom Modell des Chats).
 - Ist Docling konfiguriert, liest weiterhin Docling.
 
 ## Grenzen

@@ -18,8 +18,11 @@ test('Cost follows OpenAI list prices, cache discounts and the long-context rule
   const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,a+' ≠ '+b);
   near(M.costOf({model:'gpt-5.6-luna',input_tokens:2e5,output_tokens:0}),0.04);
   near(M.costOf({model:'gpt-5.6-luna',input_tokens:2e5,cached_input_tokens:2e5,output_tokens:1e5}),0.004+0.12);
-  near(M.costOf({model:'gpt-5.6',input_tokens:1e5,output_tokens:1e4}),0.4+0.2);
-  near(M.costOf({model:'gpt-5.6-sol-2026-09-03',input_tokens:3e5,output_tokens:0}),0.3*4*2);
+  near(M.costOf({model:'gpt-5.6',input_tokens:1e5,output_tokens:1e4}),0.5+0.3);
+  near(M.costOf({model:'gpt-5.6-sol-2026-09-03',input_tokens:3e5,output_tokens:0}),0.3*5*2);
+  near(M.costOf({model:'gpt-6.1-terra-2026-10-26',input_tokens:1e5,output_tokens:1e4}),0.1+0.05);
+  assert.deepEqual(['gpt-6-luna','gpt-6.2-sol','gpt-6.3-astra-2026-12-11','gpt-6-astra'].map(m=>M.priceFor(m).input),[0.10,2,8,10]);
+  assert.equal(M.priceFor('gpt-6.9-terra'),null);
   near(M.costOf({model:'gpt-6-astra',input_tokens:0,output_tokens:1e6}),50);
   near(M.costOf({model:'text-embedding-3-small',input_tokens:0,output_tokens:0,total_tokens:1e6}),0.02);
   assert.equal(M.costOf({model:'gpt-image-2.5-flare',input_tokens:10}),null);
@@ -53,7 +56,7 @@ test('Window reviews that predate usage logging are counted once',()=>{
   const rows=M.reviewRows(reports,[{feature:'window_review',metadata:{report_id:'r2'}}]);
   assert.deepEqual(rows.map(r=>r.metadata.report_id),['r1']);
   assert.equal(rows[0].feature,'window_review');
-  assert.ok(Math.abs(M.costOf(rows[0])-(0.4+0.12))<1e-9);
+  assert.ok(Math.abs(M.costOf(rows[0])-(0.5+0.18))<1e-9);
 });
 
 test('Every Window model call now lands in the usage log',()=>{
@@ -77,8 +80,8 @@ test('Routines say it once a day when credit runs low, and say it plainly when i
 
 test('Uso IA shows the estimate and Ahora flags a low balance',async()=>{
   const html=read('apps/isabella/index.html'),sw=read('apps/isabella/sw.js'),app=read('apps/isabella/app.js');
-  assert.match(html,/dashboard-model\.js\?v=5"><\/script>\s*<script src="\.\/credit-model\.js\?v=1"><\/script>\s*<script src="\.\/credit\.js\?v=1"><\/script>/);
-  assert.match(sw,/'\.\/credit-model\.js\?v=1',\s*'\.\/credit\.js\?v=1'/);
+  assert.match(html,/dashboard-model\.js\?v=5"><\/script>\s*<script src="\.\/credit-model\.js\?v=2"><\/script>\s*<script src="\.\/credit\.js\?v=1"><\/script>/);
+  assert.match(sw,/'\.\/credit-model\.js\?v=2',\s*'\.\/credit\.js\?v=1'/);
   assert.match(app,/if\(window\.MINDS_CREDIT\?\.panel\)return window\.MINDS_CREDIT\.panel\(modal\);/);
   assert.match(app,/openAiUsage:\(\)=>void aiUsagePanel\(\),/);
   // Ahora renders the credit row only when the estimate needs attention.
