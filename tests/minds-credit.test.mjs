@@ -80,8 +80,8 @@ test('Routines say it once a day when credit runs low, and say it plainly when i
 
 test('Uso IA shows the estimate and Ahora flags a low balance',async()=>{
   const html=read('apps/isabella/index.html'),sw=read('apps/isabella/sw.js'),app=read('apps/isabella/app.js');
-  assert.match(html,/dashboard-model\.js\?v=5"><\/script>\s*<script src="\.\/credit-model\.js\?v=1"><\/script>\s*<script src="\.\/credit\.js\?v=1"><\/script>/);
-  assert.match(sw,/'\.\/credit-model\.js\?v=1',\s*'\.\/credit\.js\?v=1'/);
+  assert.match(html,/dashboard-model\.js\?v=5"><\/script>\s*<script src="\.\/credit-model\.js\?v=2"><\/script>\s*<script src="\.\/credit\.js\?v=1"><\/script>/);
+  assert.match(sw,/'\.\/credit-model\.js\?v=2',\s*'\.\/credit\.js\?v=1'/);
   assert.match(app,/if\(window\.MINDS_CREDIT\?\.panel\)return window\.MINDS_CREDIT\.panel\(modal\);/);
   assert.match(app,/openAiUsage:\(\)=>void aiUsagePanel\(\),/);
   // Ahora renders the credit row only when the estimate needs attention.
