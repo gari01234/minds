@@ -31,6 +31,7 @@ export async function proposedEvidence(input:any,info:any,sourceMarkdown:string|
       method:"POST",signal:controller.signal,
       headers:{"Authorization":"Bearer "+key,"Content-Type":"application/json"},
       body:JSON.stringify({model,reasoning:{effort:"medium"},max_output_tokens:5000,
+        prompt_cache_options:{mode:"explicit"},   // read once: no cache write to pay for
         instructions:instruction,input:[{role:"user",content:[
           input,{type:"input_text",text:JSON.stringify({source:info,known_referents:info.known_referents,output_shape:schema})}
         ]}]})

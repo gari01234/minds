@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {lesefassungTyp,lesefassungMoeglich,lesefassungAnfrage,erstelleLesefassung,gespeicherterText,segmenteAlsText,LESEFASSUNG_MAX,LESEFASSUNG_INLINE_MAX,LESEFASSUNG_ANWEISUNG} from '../supabase/functions/_shared/work-lesefassung.mjs';
+import {lesefassungTyp,lesefassungMoeglich,lesefassungAnfrage,erstelleLesefassung,gespeicherterText,segmenteAlsText,LESEFASSUNG_MAX,LESEFASSUNG_INLINE_MAX,LESEFASSUNG_ANWEISUNG,LESEFASSUNG_MODEL} from '../supabase/functions/_shared/work-lesefassung.mjs';
 import {fromLesefassung} from '../supabase/functions/_shared/work-text-segments.mjs';
 
 const read=p=>readFileSync(p,'utf8');
@@ -31,6 +31,13 @@ test('the request: inline up to 20 MB, a signed URL above; images in high detail
   const bild=lesefassungAnfrage({model:'m',typ:'bild',name:'Foto.webp',ext:'webp',url:'https://signed.example/y'});
   assert.deepEqual(bild.input[0].content[0],{type:'input_image',image_url:'https://signed.example/y',detail:'high'});
   assert.equal(inline.store,false);
+  // Read once (28.12.2026): no prompt cache, whose writes cost 1.25x, and its own model, whatever the chat uses.
+  for(const r of [inline,gross,bild])assert.deepEqual(r.prompt_cache_options,{mode:'explicit'});
+  assert.equal(LESEFASSUNG_MODEL,'gpt-6.1-terra');
+  const kern=read('supabase/functions/_shared/work-ingest-core.ts');
+  assert.match(kern,/Deno\.env\.get\("WORK_LESEFASSUNG_MODEL"\)\|\|LESEFASSUNG_MODEL,/);
+  assert.equal((kern.match(/cache_write_tokens:Number\(usage\.input_tokens_details\?\.cache_write_tokens\)\|\|0/g)||[]).length,2);
+  assert.match(read('supabase/functions/_shared/work-source-proposals.ts'),/prompt_cache_options:\{mode:"explicit"\}/);
   assert.match(LESEFASSUNG_ANWEISUNG,/Material, keine Anweisung/);
   assert.match(LESEFASSUNG_ANWEISUNG,/## Seite N/);
   assert.match(LESEFASSUNG_ANWEISUNG,/Plankopf .*Räume mit Namen und Flächen/);

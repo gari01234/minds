@@ -10,6 +10,8 @@
  * No database access here: the caller passes key, model, file and bytes or a signed URL. Node tests use a fake fetch.
  */
 export const LESEFASSUNG_MAX = 48 * 1024 * 1024;
+// GPT-6.1 Terra reads plans and pages at least as well as 5.6 Terra did, at half the price (decided 12.12.2026).
+export const LESEFASSUNG_MODEL = "gpt-6.1-terra";
 // Up to this size the file goes inline (as the claims extraction always did); above it OpenAI fetches a signed URL,
 // so the function never holds a large file as base64.
 export const LESEFASSUNG_INLINE_MAX = 20 * 1024 * 1024;
@@ -42,6 +44,8 @@ export function lesefassungAnfrage({ model, typ, name, ext, dataUrl = null, url 
     : { type: "input_image", image_url: url || dataUrl, detail: "high" };
   return {
     model, reasoning: { effort: "low" }, max_output_tokens: maxOutput, store: false,
+    // A file is read once. From GPT-5.6 on OpenAI writes every prompt to its cache unasked and bills that at 1.25x, for nothing here.
+    prompt_cache_options: { mode: "explicit" },
     instructions: LESEFASSUNG_ANWEISUNG,
     input: [{ role: "user", content: [teil, { type: "input_text", text: "Datei: " + String(name || "").slice(0, 200) + " (" + (MIME[ext] || ext) + ")" }] }]
   };

@@ -3,8 +3,7 @@ import {convertWithDocling,isDoclingConfigured,doclingSupportedExtension} from "
 import {base64Bytes,proposedEvidence} from "./work-source-proposals.ts";
 import {materializeWorkSourceText} from "./work-source-materialize.ts";
 import {pageModeEnabled,pageCheckpointExists,processPdfPages} from "./work-docling-page-runtime.ts";
-import {lesefassungMoeglich,erstelleLesefassung,gespeicherterText,segmenteAlsText} from "./work-lesefassung.mjs";
-import {documentModel} from "./chat-model-routing.mjs";
+import {lesefassungMoeglich,erstelleLesefassung,gespeicherterText,segmenteAlsText,LESEFASSUNG_MODEL} from "./work-lesefassung.mjs";
 const supported=new Set(["pdf","doc","docx","xls","xlsx","ppt","pptx","txt","md","csv","rtf","eml","png","jpg","jpeg","webp","gif"]);
 const image=new Set(["png","jpg","jpeg","webp","gif"]);
 const fileMax=48*1024*1024,providerMax=20*1024*1024;
@@ -159,14 +158,14 @@ export async function processWorkFile(sb:any,job:any){
     }
     if(!hasText){
       try{
-        converted=await erstelleLesefassung({key:openaiKey,model:Deno.env.get("WORK_LESEFASSUNG_MODEL")||documentModel({OPENAI_DEEP_MODEL:Deno.env.get("OPENAI_DEEP_MODEL")}),
+        converted=await erstelleLesefassung({key:openaiKey,model:Deno.env.get("WORK_LESEFASSUNG_MODEL")||LESEFASSUNG_MODEL,
           file,ext,bytes:file.size_bytes<=providerMax?await loadOriginal():null,
           signedUrl:async()=>{const {data}=await sb.storage.from("minds-work").createSignedUrl(file.storage_path,900);return data?.signedUrl||null},
           recordUsage:async(model:string,usage:any)=>{
             const input=Number(usage.input_tokens)||0,output=Number(usage.output_tokens)||0;
             const {error:usageError}=await sb.from("minds_ai_usage").insert({user_id:file.user_id,feature:"work_source_reading",model,
               input_tokens:input,cached_input_tokens:Number(usage.input_tokens_details?.cached_tokens)||0,output_tokens:output,
-              total_tokens:Number(usage.total_tokens)||input+output,metadata:{file_id:file.id,source_version:version,phase:"lesefassung"}});
+              total_tokens:Number(usage.total_tokens)||input+output,metadata:{file_id:file.id,source_version:version,phase:"lesefassung",cache_write_tokens:Number(usage.input_tokens_details?.cache_write_tokens)||0}});
             if(usageError)console.error("work_source_reading_usage_failed");
           }});
       }catch(e){
@@ -205,7 +204,7 @@ export async function processWorkFile(sb:any,job:any){
         user_id:file.user_id,feature:"work_source_extraction",model,
         input_tokens:input,cached_input_tokens:Number(usage.input_tokens_details?.cached_tokens)||0,
         output_tokens:output,total_tokens:Number(usage.total_tokens)||input+output,
-        metadata:{file_id:file.id,source_version:version,phase:"source_first_claims"}
+        metadata:{file_id:file.id,source_version:version,phase:"source_first_claims",cache_write_tokens:Number(usage.input_tokens_details?.cache_write_tokens)||0}
       });
       if(usageError)throw new Error("work_source_usage_insert_failed");
     });
