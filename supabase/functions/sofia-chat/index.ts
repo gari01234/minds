@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {openConversation,closeConversation} from "../_shared/conversations.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import {checked,nextToolInput,transientInstructions,memoryCheckpoint} from "../_shared/cognitive.ts";
+import {checked,nextToolInput,transientInstructions,memoryCheckpoint,savedCheckpoint} from "../_shared/cognitive.ts";
 
 const cors={
   "Access-Control-Allow-Origin":"*",
@@ -209,7 +209,9 @@ Habla de forma natural en español, entendiendo alemán e inglés cuando aparezc
 
 ESTADO ACTUAL DE READINGS:
 El estado variable de Readings se adjunta al turno actual como CONTEXTO_READINGS.`;
-  const checkpoint=background?null:await memoryCheckpoint(sbClient(req),apiKey,"sofia",conv.dbId,async(p,m)=>recordUsage(req,"sofia_memory_flush",Deno.env.get("OPENAI_UTILITY_MODEL")||Deno.env.get("OPENAI_MODEL")||"gpt-5.6-luna",p?.usage,m));
+  // The saved summary now, the next one beside the answer: nobody waits for it (29.12.2026, as in isabella-chat).
+  const checkpoint:any=background?null:await savedCheckpoint(sbClient(req),"sofia",conv.dbId);
+  if(!background)(globalThis as any).EdgeRuntime?.waitUntil?.(memoryCheckpoint(sbClient(req),apiKey,"sofia",conv.dbId,async(p,m)=>recordUsage(req,"sofia_memory_flush",Deno.env.get("OPENAI_UTILITY_MODEL")||Deno.env.get("OPENAI_MODEL")||"gpt-5.6-luna",p?.usage,m)).then((r:any)=>{if(r?.status==="error")console.error("memory_checkpoint_failed",r.detail)}));
   const readingsContext={...snap,cognitive_depth:budget.depth,memory_checkpoint:checkpoint};
 
   const tools=[

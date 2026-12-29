@@ -3,7 +3,7 @@ import {liveConversation} from "../_shared/live-context.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {openConversation,closeConversation} from "../_shared/conversations.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import {checked,nextToolInput,userMessage,transientInstructions,memoryCheckpoint} from "../_shared/cognitive.ts";
+import {checked,nextToolInput,userMessage,transientInstructions,memoryCheckpoint,savedCheckpoint} from "../_shared/cognitive.ts";
 import {relationshipPolicy,ISABELLA_RELATIONSHIP_POLICY_VERSION} from "../_shared/relationship-policy.ts";
 import {capabilityPromptSummary,CAPABILITY_REGISTRY_VERSION} from "../_shared/capability-registry.ts";
 import {presentZonedRange} from "../_shared/temporal-presentation.ts";
@@ -12,7 +12,7 @@ import {verifyCalendarSemanticProposal,validatedCalendarClock} from "../_shared/
 import {interactiveTurnContract,boundedScopedTurn,dialogueTurnInput,historyRole,turnOutcomeReceipt,unregisteredReviewAttempt,scopedHistoryReady} from "../_shared/turn-capability-contract.mjs";
 import {browserTurnId,canonicalBrowserOwnerRow,sameBrowserOwnerTurn} from "../_shared/browser-turn-ledger.mjs";
 import {chatTurnModel,documentModel,deepModel,officeTerra} from "../_shared/chat-model-routing.mjs";
-const modelEnv=()=>({OPENAI_MODEL:Deno.env.get("OPENAI_MODEL"),OPENAI_DEEP_MODEL:Deno.env.get("OPENAI_DEEP_MODEL"),OFFICE_CHAT_TERRA:Deno.env.get("OFFICE_CHAT_TERRA")});
+const modelEnv=()=>({OPENAI_MODEL:Deno.env.get("OPENAI_MODEL"),OPENAI_DEEP_MODEL:Deno.env.get("OPENAI_DEEP_MODEL"),OFFICE_CHAT_TERRA:Deno.env.get("OFFICE_CHAT_TERRA"),ASSISTANT_PROFILE:Deno.env.get("ASSISTANT_PROFILE")});
 import {makeClarification,validStoredClarification,validContinuationToken,boundedContinuationEvidence} from "../_shared/browser-continuation.mjs";
 import {ownerAsked,directOwnerTexts,directToolHistorySafe,directCreatable,withDefaultEventDuration,authorizedDirectBatch} from "../_shared/direct-calendar-contract.mjs";
 import {leanConversationEligible,leanConversationContext,lightWorkConversationContext,LIGHT_CONVERSATION_INSTRUCTIONS,promptComponentSizes,contextFootprintSignal} from "../_shared/light-conversation-context.mjs";
@@ -2780,12 +2780,22 @@ async function standingIntentMatches(req:Request,message:string,projectName:stri
     return out.slice(0,3);
   }catch{return []}
 }
-async function maybeMemoryFlush(req:Request,apiKey:string){
+/* The summary of the older conversation is read before the answer and renewed beside it (29.12.2026). Writing one takes a
+   model ten to twenty seconds, and until then every person waited for it before the answer began. What was renewed, or why
+   it failed, stands in minds_agent_runs (memory_checkpoint). */
+const checkpointConversation=async(sb:any)=>checked(await sb.from("conversations").select("id").eq("app_scope","isabella").order("updated_at",{ascending:false}).limit(1).maybeSingle(),"checkpoint_conversation")?.id;
+async function readMemoryCheckpoint(req:Request):Promise<any>{
   const sb=supabaseClient(req);if(!sb)return {status:"idle"};
-  try{
-    const conv=checked(await sb.from("conversations").select("id").eq("app_scope","isabella").order("updated_at",{ascending:false}).limit(1).maybeSingle(),"checkpoint_conversation");
-    return await memoryCheckpoint(sb,apiKey,"isabella",conv?.id,async(p,m)=>recordUsage(req,"memory_flush",Deno.env.get("OPENAI_UTILITY_MODEL")||Deno.env.get("OPENAI_MODEL")||"gpt-5.6-luna",p?.usage,m));
-  }catch(e){return {status:"error",detail:String(e)}}
+  try{return await savedCheckpoint(sb,"isabella",await checkpointConversation(sb))}catch(e){return {status:"error",detail:String(e)}}
+}
+async function renewMemoryCheckpoint(req:Request,apiKey:string){
+  const sb=supabaseClient(req),startedAt=Date.now();if(!sb)return;
+  let result:any;
+  try{result=await memoryCheckpoint(sb,apiKey,"isabella",await checkpointConversation(sb),async(p,m)=>recordUsage(req,"memory_flush",Deno.env.get("OPENAI_UTILITY_MODEL")||Deno.env.get("OPENAI_MODEL")||"gpt-5.6-luna",p?.usage,m))}
+  catch(e){result={status:"error",detail:String(e)}}
+  if(result?.status!=="saved"&&result?.status!=="error")return;
+  if(result.status==="error")console.error("memory_checkpoint_failed",result.detail);
+  await finishAgentRun(req,await startAgentRun(req,"memory_checkpoint",{}),result.status==="error"?"error":"success",{duration_ms:Date.now()-startedAt,message_count:result.message_count||null},result.detail);
 }
 
 async function consultSofia(req:Request,args:any,userMessage:string){
@@ -3151,6 +3161,10 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
   // Office: Fristen of the Terminplan the Projektwissen contradicts, from the morning check (01.12.2026, «Fristen prüfen»).
   const officeFristenPending=assistantProfile.multi_user&&!background&&assistantUserId
     ?fristenHinweiseFuerKontext(supabaseClient(req),assistantUserId).catch(()=>null):Promise.resolve(null);
+  if(!background&&!fastAgenda&&!currentWorkThread){
+    const renewed=renewMemoryCheckpoint(req,apiKey).catch(()=>{});
+    (globalThis as any).EdgeRuntime?.waitUntil?.(renewed);
+  }
   const [recentDb, recalled, activity, semantic, proposalFeedback, entityMemory, skills, modelClaims, modelPolicy, standingIntents, expectations, commitments, routedWork, routedSofia, memoryCheckpoint] = await Promise.all([
     ownMainChat||exposureScope.key===tentativeScope?early.history:recentConversation(req,effectiveMessage,currentWorkThread?.conversation_id||null,exposureScope.key,!currentWorkThread),
     fastAgenda?Promise.resolve([]):longTermRecall(req,effectiveMessage,budget.lexical,exposureScope.key,explicitCrossScope,run?.id||null),
@@ -3169,7 +3183,7 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
     ownMode?Promise.resolve(route.project?onDemandWorkContext(route.project):null):
     !background&&!fastAgenda&&route.project?lightWork?Promise.resolve(deferredLightWorkContext(route.project)):searchWork(req,{project:route.project,query:effectiveMessage,current_thread_id:currentWorkThread?.id||null,_deferProjectModel:sourceFirstWorkPrefetch,_admitSourceRows:(rows:any[])=>sourceAdmissions.push(workSourceAdmission("routed_work",rows))}):Promise.resolve(null),
     !assistantProfile.multi_user&&!background&&!fastAgenda&&route.sofia?consultSofia(req,{query:effectiveMessage},effectiveMessage):Promise.resolve(null),
-    background||fastAgenda||currentWorkThread?Promise.resolve(null):maybeMemoryFlush(req,apiKey)
+    background||fastAgenda||currentWorkThread?Promise.resolve(null):readMemoryCheckpoint(req)
   ]);
   if(routedWork&&routedWork.status!=="ok"&&routedWork.status!=="not_preloaded")sourceAdmissions.push({stage:"routed_work",kind:"work_segment_admission",status:"unavailable",segment_count:0,sources:[]});
   if(routedSofia)sourceAdmissions.push(toolAdmission("consult_sofia",routedSofia,null,"routed_context"));

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {chatTurnModel,documentModel,officeTerra,FAST_MODEL,DEEP_MODEL} from '../supabase/functions/_shared/chat-model-routing.mjs';
+import {chatTurnModel,documentModel,deepModel,officeTerra,FAST_MODEL,DEEP_MODEL,OFFICE_DEEP_MODEL} from '../supabase/functions/_shared/chat-model-routing.mjs';
 import CREDIT from '../supabase/functions/_shared/credit-model.mjs';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
@@ -65,7 +65,7 @@ test('Uso IA prices Terra, so the estimate stays right',()=>{
 
 // Office (07.12.2026, Gari: «súbelos de OpenAI Terra medio a alto»): every real Office turn on Terra, high reasoning.
 test('Office: every turn except a greeting and background work on Terra; OFFICE_CHAT_TERRA=off restores the routing',()=>{
-  assert.deepEqual(turn({profile:'office',complexity:'standard',depth:'standard'}),{model:DEEP_MODEL,tier:'deep',reason:'office_turn'});
+  assert.deepEqual(turn({profile:'office',complexity:'standard',depth:'standard'}),{model:OFFICE_DEEP_MODEL,tier:'deep',reason:'office_turn'});
   assert.equal(turn({profile:'office',complexity:'light',depth:'standard',greeting:true}).model,FAST_MODEL,'a bare greeting stays quick');
   assert.equal(turn({profile:'office',background:true,complexity:'standard'}).model,FAST_MODEL,'background never on its own');
   assert.equal(turn({profile:'window',complexity:'standard',depth:'standard'}).model,FAST_MODEL,'Window unchanged');
@@ -74,5 +74,17 @@ test('Office: every turn except a greeting and background work on Terra; OFFICE_
   assert.equal(turn({profile:'office',complexity:'standard',depth:'standard',env:aus}).model,FAST_MODEL);
   assert.equal(turn({profile:'office',complexity:'standard',env:{OPENAI_DEEP_MODEL:'gpt-5.6-luna'}}).model,'gpt-5.6-luna','the Terra secret still rules');
   const chat=read('supabase/functions/isabella-chat/index.ts');
-  assert.match(chat,/const modelEnv=\(\)=>\(\{OPENAI_MODEL:Deno\.env\.get\("OPENAI_MODEL"\),OPENAI_DEEP_MODEL:Deno\.env\.get\("OPENAI_DEEP_MODEL"\),OFFICE_CHAT_TERRA:Deno\.env\.get\("OFFICE_CHAT_TERRA"\)\}\);/);
+  assert.match(chat,/const modelEnv=\(\)=>\(\{OPENAI_MODEL:Deno\.env\.get\("OPENAI_MODEL"\),OPENAI_DEEP_MODEL:Deno\.env\.get\("OPENAI_DEEP_MODEL"\),OFFICE_CHAT_TERRA:Deno\.env\.get\("OFFICE_CHAT_TERRA"\),ASSISTANT_PROFILE:Deno\.env\.get\("ASSISTANT_PROFILE"\)\}\);/);
+});
+
+// Gari, 29.12.2026: the Office's assistant on GPT-6.1 Terra, half the price of the model before. Window keeps its own.
+test('Office on the newer Terra everywhere she thinks: turns, a deeper look, drafts and documents; Window as before',()=>{
+  assert.equal(OFFICE_DEEP_MODEL,'gpt-6.1-terra');
+  const office={ASSISTANT_PROFILE:'office'},window={ASSISTANT_PROFILE:'window'};
+  assert.equal(turn({profile:'office',complexity:'standard',env:office}).model,OFFICE_DEEP_MODEL);
+  assert.equal(turn({complexity:'deep',depth:'deep',env:office}).model,OFFICE_DEEP_MODEL,'think_deeper names no profile: the environment does');
+  assert.equal(documentModel(office),OFFICE_DEEP_MODEL);assert.equal(deepModel(office),OFFICE_DEEP_MODEL);
+  for(const env of [window,{}]){assert.equal(documentModel(env),DEEP_MODEL);assert.equal(turn({complexity:'deep',depth:'deep',env}).model,DEEP_MODEL)}
+  assert.equal(turn({profile:'office',complexity:'standard',env:{...office,OPENAI_DEEP_MODEL:'gpt-5.6-terra'}}).model,'gpt-5.6-terra','back without a deploy');
+  assert.ok(CREDIT.costOf({model:OFFICE_DEEP_MODEL,input_tokens:1e5,output_tokens:1e4})<CREDIT.costOf({model:DEEP_MODEL,input_tokens:1e5,output_tokens:1e4})*.55,'priced, and about half');
 });
