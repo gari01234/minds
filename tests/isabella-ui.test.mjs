@@ -621,10 +621,10 @@ test('Build 41 exposes the new situational/productive architecture and fresh PWA
   assert.ok(shell.includes('MINDS · TRABAJO'));
   assert.ok(index.includes('app.css?v=70'));
   assert.ok(index.includes('shell.js?v=113'));
-  assert.ok(index.includes('app.js?v=154'));
+  assert.ok(index.includes('app.js?v=155'));
   assert.ok(index.includes('sync.js?v=pwa41'));
   assert.ok(index.includes('ai.js?v=66'));
-  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v213'"));
+  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v214'"));
 });
 
 test('Build 41 Ideas transition from proposals into production and durable artifacts',()=>{
@@ -1186,26 +1186,14 @@ test('11.11.2026: the app has no word lists that decide where a message goes',()
 });
 
 test('Build 65 streams useful acknowledgement without persisting partial chat text',()=>{
-  const fast=read('supabase/functions/isabella-fast-stream/index.ts');
   const ai=read('apps/isabella/ai.js');
   const app=read('apps/isabella/app.js');
-  assert.ok(fast.includes('send("text_delta",{delta:"Entendido. "})'));
-  assert.ok(fast.includes('streamed_reply:true'));
   assert.ok(ai.includes('onDelta:options.onTextDelta'));
   assert.ok(app.includes('function streamAssistantDelta'));
   assert.ok(app.includes("el.className='message assistant message-streaming'"));
   assert.ok(app.includes('clearAssistantStream();'));
   assert.ok(app.includes("say('assistant',"));
 });
-
-test('Build 65 config keeps the streaming function JWT-protected',()=>{
-  const cfg=read('supabase/config.toml');
-  assert.ok(cfg.includes('[functions.isabella-fast-stream]'));
-  assert.ok(cfg.includes('entrypoint = "./functions/isabella-fast-stream/index.ts"'));
-  const block=cfg.slice(cfg.indexOf('[functions.isabella-fast-stream]'),cfg.indexOf('[functions.sofia-chat]'));
-  assert.ok(block.includes('verify_jwt = true'));
-});
-
 
 test('Build 66 streams ordinary tool-free Isabella responses with Responses SSE',()=>{
   const chat=(read('supabase/functions/isabella-chat/index.ts')+read('supabase/functions/_shared/isabella-tools.mjs'));

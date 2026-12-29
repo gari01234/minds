@@ -34,7 +34,6 @@ jobs:
         run: |
           deno check \
             supabase/functions/isabella-chat/index.ts \
-            supabase/functions/isabella-chat-runner/index.ts \
             supabase/functions/isabella-dream/index.ts \
             supabase/functions/isabella-presence/index.ts \
             supabase/functions/isabella-routine-runner/index.ts \

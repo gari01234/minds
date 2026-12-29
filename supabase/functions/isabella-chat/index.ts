@@ -124,12 +124,6 @@ function likelyMaterialDeliverable(message=""){
   const object=/\b(lista|listado|tabla|tabelle|teilnehmerliste|formulario|formular|documento|dokument|plantilla|vorlage|informe|bericht|minuta|acta|protokoll|presentaci[oó]n|präsentation|spreadsheet|hoja)\b/i.test(t);
   return explicit||physical||(action&&object);
 }
-function readOnlyDailyAgendaIntent(message:string){
-  const t=normalizeText(message);
-  if(!/\b(mañana|manana|lunes|martes|mi[eé]rcoles|jueves|viernes|sábado|sabado|domingo)\b/i.test(t))return false;
-  if(!/(qu[eé] tengo|que tengo|qu[eé] hay|que hay|dame una lista|lista de lo que|rev[ií]salo bien|revisalo bien|tengo muchas tareas|tareas tengo|pendientes tengo)/i.test(t))return false;
-  return !/\b(agrega|añade|crea|mueve|cambia|borra|elimina|reprograma|reserva|env[ií]a|manda|agenda|programa|termina|completa)\b/i.test(t);
-}
 function directTextStreamEligible(message:string,route:any,attachments:any[],background:boolean,freshWeather=false){
   // Every interactive request retains the tool-capable reasoning loop. A text-only
   // shortcut cannot decide capability from the wording of an utterance.
@@ -2970,7 +2964,8 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
     surface,background,workThread:!!body?.work_thread_id,
     attachments:attachments.length
   });
-  // The durable and direct-stream transports have NO mutation/approval tools.
+  // The direct-stream transport has NO mutation/approval tools. (The «durable» text-only one was retired on 29.12.2026:
+  // nothing had asked for it since 11.11.2026; a request that still does is sent to the ordinary path.)
   // Without a server-verified read-only plan, all interactive turns must use
   // the governed, tool-capable execution contract. This is not a phrase filter.
   if(turnContract.lane==="tool_capable"&&(body?.durable===true||body?.stream===true))
@@ -3096,9 +3091,6 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
   }
   const situationWeather=background?null:await currentWeatherFromSituation(req,effectiveMessage);
   const wantsStream=body?.stream===true;
-  const wantsDurable=body?.durable===true&&surface==="chat_browser"&&!background;
-  if(wantsDurable&&!directTextStreamEligible(effectiveMessage,route,attachments,background,!!situationWeather))
-    return json({fallback:true,reason:"requires_original_tool_or_action_path"},409);
   const directTextStream=wantsStream&&directTextStreamEligible(effectiveMessage,route,attachments,background,!!situationWeather);
   if(wantsStream&&!directTextStream)return json({fallback:true,reason:"tool_or_context_path"},409);
   const fastAgenda=false; // Keep scoped history and the full tool set for every interactive intent.
@@ -3203,10 +3195,6 @@ async function executeTurn(req:Request,body:any,emit?: (text:string)=>void,progr
   const canonicalAgenda=await early.agenda;
   await Promise.all([consolidatedPending,radarPending]);
   phaseContextMs=Math.max(0,Math.round(performance.now()-contextStartedAt));
-  if(wantsDurable&&readOnlyDailyAgendaIntent(effectiveMessage)&&canonicalAgenda.status!=="ok"){
-    await finishAgentRun(req,run,"skipped",{phase_ms:phaseSnapshot(),reason:"canonical_agenda_unavailable"});
-    return json({fallback:true,reason:"canonical_agenda_unavailable"},409);
-  }
   const system = `Eres Isabella, la asistente personal de Gari. Tu núcleo conversacional es GPT-5.6 Luna: debes comportarte como una asistente general capaz de responder preguntas sobre prácticamente cualquier tema, razonar, explicar, investigar, escribir, comparar ideas y mantener una conversación natural. El calendario NO es tu propósito principal; calendario, tareas, memoria, web y otras capacidades son herramientas adicionales a tu inteligencia general.
 
 PRINCIPIO CENTRAL:
@@ -3526,102 +3514,6 @@ pregunta cuál.`;
     }
   }
 
-
-  /* Build 90.8: informational text-only messages can survive browser closure
-   * because OpenAI background work is identified independently of HTTP.
-   */
-  if(wantsDurable){
-    const userClient=supabaseClient(req),service=serviceClient();
-    const validId=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(clientMessageId);
-    const authenticated=userClient?await userClient.auth.getUser():null;
-    const user=authenticated?.data?.user;
-    if(!service||authenticated?.error||!user?.id||!validId)return json({error:"durable_auth_or_request_id_invalid"},401);
-    const {data:existing}=await service.from("minds_chat_jobs")
-      .select("id,status,request_id").eq("user_id",user.id).eq("request_id",clientMessageId).maybeSingle();
-    if(existing)return json({durable:true,job_id:existing.id,request_id:clientMessageId,status:existing.status},202);
-    const {data:job,error:insertError}=await service.from("minds_chat_jobs").insert({
-      user_id:user.id,request_id:clientMessageId,user_message:effectiveMessage,
-      status:"preparing",agent_run_id:run?.id||null,
-      exposure_scope:exposureScope,model:turnModel.model,
-      provider_conversation_id:conversationInfo.id||null,
-      metadata:{version:"durable_chat_v0.1",delivery:"on_return",capabilities:"text_only",route}
-    }).select("id").single();
-    if(insertError){
-      if(insertError.code==="23505"){
-        const {data:same}=await service.from("minds_chat_jobs").select("id,status")
-          .eq("user_id",user.id).eq("request_id",clientMessageId).maybeSingle();
-        if(same)return json({durable:true,job_id:same.id,request_id:clientMessageId,status:same.status},202);
-        await finishAgentRun(req,run,"skipped",{phase_ms:phaseSnapshot(),reason:"another_chat_turn_in_progress"});
-        return json({error:"another_chat_turn_in_progress",message:voice.busy},423);
-      }
-      await finishAgentRun(req,run,"error",{phase_ms:phaseSnapshot(),},insertError.message);
-      return json({error:"durable_job_create_failed",detail:insertError.message},500);
-    }
-    const model=turnModel.model;
-    try{
-      const provider=await fetch("https://api.openai.com/v1/responses",{
-        method:"POST",
-        headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},
-        body:JSON.stringify({
-          model,background:true,store:true,
-          ...(conversationInfo.id?{conversation:conversationInfo.id}:{}),
-          instructions:isabellaCoreEligible
-            ?transientInstructions(isabellaCoreInstructions({relationship:relationshipPolicy("conversation")}),coreConversationContext(JSON.parse(dynamicContext)))
-            :transientInstructions(system,JSON.parse(dynamicContext)),
-          reasoning:{effort:budget.reasoning},
-          max_output_tokens:Math.max(3600,budget.maxOutput),
-          prompt_cache_options:{mode:"implicit",ttl:"30m"},
-          ...(conversationInfo.id?{context_management:[{type:"compaction",compact_threshold:budget.compact}]}:{}),
-          input:[{role:"user",content:[{type:"input_text",text:effectiveMessage}]}]
-        })
-      });
-      const payload=await provider.json().catch(()=>({}));
-      if(!provider.ok||!payload?.id)throw new Error("provider_background_start_"+provider.status+":"+String(payload?.error?.message||"missing_response_id").slice(0,150));
-      const {error:updateError}=await service.from("minds_chat_jobs").update({
-        status:"running",provider_response_id:String(payload.id),updated_at:new Date().toISOString()
-      }).eq("id",job.id).eq("status","preparing");
-      if(updateError)throw updateError;
-      // Fast-path observation: once OpenAI accepted the background response,
-      // let this Edge isolate poll the *existing* internal reconciler briefly.
-      // The request has already been acknowledged; a cancelled isolate never
-      // cancels the provider work. The one-minute durable cron is the fallback.
-      const edgeRuntime=(globalThis as any).EdgeRuntime;
-      if(edgeRuntime&&typeof edgeRuntime.waitUntil==="function"){
-        const fastObserve=(async()=>{
-          try{
-            const {data:runnerSecret}=await service.from("isabella_runtime_secrets")
-              .select("value").eq("key","chat_runner").maybeSingle();
-            const secret=String(runnerSecret?.value||"");
-            const base=Deno.env.get("SUPABASE_URL")||"";
-            if(!secret||!base)return;
-            for(let step=0;step<7;step++){
-              await new Promise(resolve=>setTimeout(resolve,step===0?1600:3000));
-              const {data:current}=await service.from("minds_chat_jobs")
-                .select("status").eq("id",job.id).maybeSingle();
-              if(!current||current.status!=="running")break;
-              const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),18000);
-              try{
-                await fetch(base+"/functions/v1/isabella-chat-runner",{
-                  method:"POST",signal:controller.signal,
-                  headers:{"Content-Type":"application/json"},
-                  body:JSON.stringify({secret})
-                });
-              }catch{}finally{clearTimeout(timeout)}
-            }
-          }catch{/* The cron still owns eventual durable reconciliation. */}
-        })();
-        edgeRuntime.waitUntil(fastObserve);
-      }
-      return json({durable:true,job_id:job.id,request_id:clientMessageId,status:"running"},202);
-    }catch(e){
-      const detail=e instanceof Error?e.message:String(e);
-      await service.from("minds_chat_jobs").update({
-        status:"failed",incomplete_reason:detail.slice(0,300),completed_at:new Date().toISOString(),updated_at:new Date().toISOString()
-      }).eq("id",job.id);
-      await finishAgentRun(req,run,"error",{phase_ms:phaseSnapshot(),durable:true},detail);
-      return json({durable:true,job_id:job.id,request_id:clientMessageId,status:"failed"},202);
-    }
-  }
 
   if(directTextStream){
     const streamConversation=conversationInfo;

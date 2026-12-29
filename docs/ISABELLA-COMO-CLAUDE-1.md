@@ -13,7 +13,8 @@ tocan cómo piensa (idioma, atajos, deshacer). El cambio de enrutado y de instru
 2. **La app ya no decide con listas de palabras a dónde va un mensaje.** Se quita el atajo que mandaba
    «agrega…», «crea…», «pon…» a un modelo aparte de una sola ronda, y los transportes de solo texto que
    adivinaban una pregunta de lectura por su redacción. Un solo camino: Isabella lee el mensaje con todas
-   sus herramientas. `isabella-fast-stream` sigue desplegada para pestañas con el script antiguo.
+   sus herramientas. `isabella-fast-stream` y el camino «durable» (`isabella-chat-runner`) se retiraron
+   del todo el 29.12.2026.
 3. **Deshacer en lugar de confirmar.** Crear una tarea o una cita propia con hora es reversible y de bajo
    riesgo: cuando Gari lo pide en el turno (con las palabras que sea, también «sí» a algo que ella ofreció),
    se crea al momento y se puede deshacer durante 10 minutos. El título, el día y la hora pueden venir de un

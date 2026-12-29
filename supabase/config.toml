@@ -10,10 +10,6 @@ verify_jwt = true
 entrypoint = "./functions/isabella-chat/index.ts"
 import_map = "./functions/isabella-chat/deno.json"
 
-[functions.isabella-fast-stream]
-verify_jwt = true
-entrypoint = "./functions/isabella-fast-stream/index.ts"
-
 [functions.sofia-chat]
 verify_jwt = true
 entrypoint = "./functions/sofia-chat/index.ts"
@@ -77,10 +73,6 @@ entrypoint = "./functions/isabella-capability-runner/index.ts"
 [functions.isabella-model-independence-runner]
 verify_jwt = false
 entrypoint = "./functions/isabella-model-independence-runner/index.ts"
-
-[functions.isabella-chat-runner]
-verify_jwt = false
-entrypoint = "./functions/isabella-chat-runner/index.ts"
 
 [functions.isabella-work-ingest-runner]
 verify_jwt = false

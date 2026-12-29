@@ -143,7 +143,7 @@ test("Office review notices are German while the Window summaries remain identic
   vm.runInNewContext(read("apps/isabella/turn-integrity.js"),{window:rootWindow,globalThis:rootWindow,Date,Intl});
   assert.match(rootWindow.MINDS_TURN_INTEGRITY.summary({ok:true,outcome:"proposal_created",proposals:[p]}),/^Propuesta: añadir/);
   assert.equal(rootWindow.MINDS_TURN_INTEGRITY.summary({ok:true,outcome:"action_applied",applied_count:1}),"Guardado.");
-  assert.match(read("apps/isabella/index.html"),/assistant-i18n\.js\?v=2/);
+  assert.match(read("apps/isabella/index.html"),/assistant-i18n\.js\?v=3/);
 });
 
 

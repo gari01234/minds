@@ -10,7 +10,6 @@ const heartbeat=read('supabase/functions/isabella-heartbeat/index.ts');
 const routing=read('supabase/migrations/20261008234500_review_routing_v01.sql');
 const admission=read('supabase/migrations/20261009001500_review_admission_v01.sql');
 const chat=read('supabase/functions/isabella-chat/index.ts');
-const fast=read('supabase/functions/isabella-fast-stream/index.ts');
 const app=read('apps/isabella/app.js');
 const shell=read('apps/isabella/shell.js');
 const css=read('apps/isabella/app.css');
@@ -176,12 +175,10 @@ test('Build 87.4 only suppresses provable no-op task state changes',()=>{
   assert.ok(!fn.includes('minds_project_model_variants'));
 });
 
-test('Build 87.4 full and fast Isabella respect admission before surfacing review',()=>{
+test('Build 87.4 Isabella respects admission before surfacing review',()=>{
   assert.ok(chat.includes('minds_admit_shadow_decision'));
   assert.ok(chat.includes('status:"no_review_needed"'));
   assert.ok(chat.includes('proposalForReview'));
-  assert.ok(fast.includes('minds_admit_shadow_decision'));
-  assert.ok(fast.includes('review_suppressed'));
 });
 
 test('Build 87.4 suppression is inspectable, reversible and authority-neutral',()=>{

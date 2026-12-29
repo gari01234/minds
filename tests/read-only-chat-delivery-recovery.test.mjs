@@ -54,7 +54,7 @@ test("receipt resolver returns the original answer but not invented authority",a
  assert.equal(reads,1);
 });
 test("reload reconciliation binds to original request UUID; never resubmits",()=>{
- const segment=app.slice(app.indexOf("async function reconcileReadOnlyBrowserReceipts()"),app.indexOf("let durableChatSyncBusy=false"));
+ const segment=app.slice(app.indexOf("async function reconcileReadOnlyBrowserReceipts()"),app.indexOf("let voiceTurnEpoch=0"));
  assert.match(segment,/durable_request_id/);
  assert.match(segment,/durable_status!=='unconfirmed'/);
  assert.match(segment,/MINDS_CHAT_STREAM_RECOVERY\(requestId,\{attempts:1\}\)/);
