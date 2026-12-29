@@ -63,6 +63,28 @@ test('memory checkpoint covers every selected message and fails without advancin
   assert.equal(result.status,'error');assert.equal(commit.p_message_ids.length,100);assert.ok(request.input[0].content.includes('[message-0]'));assert.ok(request.input[0].content.includes('[message-99]'));
   const big=[{content:'x'.repeat(110000),id:'first'},{content:'later',id:'second'}];const b=c.checkpointBatch(big);assert.equal(b.length,1);assert.equal(b[0].content.length,110000);
 });
+test('a turn answers with the saved checkpoint; the next one is written beside it, and what went wrong is on record',async()=>{
+  const c=edge('isabella-chat'),saved={id:'f1',checkpoint_message_at:'2026-12-20T00:00:00Z',checkpoint_message_id:'m9',summary:'S',open_loops:['O']};
+  const rows=Array.from({length:80},(_,i)=>({id:'m'+i,role:'user',content:'x'+i,created_at:'2026-12-21T00:00:00Z'}));
+  let calls=0;c.fetch=async()=>{calls++;return {ok:true,json:async()=>({output_text:'{"summary":"New","open_loops":[]}'})}};
+  const sb=(flush,rpc)=>({from:t=>chain({data:t==='conversations'?{id:'conv'}:t==='minds_memory_flushes'?flush:t==='conversation_messages'?rows:null}),rpc});
+  c.recordUsage=async()=>{};const runs=[];c.startAgentRun=async(q,feature)=>{runs.push([feature]);return {id:'r'}};c.finishAgentRun=async(q,run,status,meta,error)=>{runs.at(-1).push(status,meta.message_count,error)};
+  // Reading: what stands there, at once and without a model.
+  c.supabaseClient=()=>sb(saved,async()=>{throw Error('a turn never writes')});
+  assert.deepEqual({...await c.readMemoryCheckpoint({})},{status:'current',...saved});
+  c.supabaseClient=()=>sb(null,async()=>{throw Error('a turn never writes')});
+  assert.equal((await c.readMemoryCheckpoint({})).status,'idle');assert.equal(calls,0);
+  // Renewing: the model writes it, and the run says how it went.
+  c.supabaseClient=()=>sb(null,async()=>({data:{id:'f2',summary:'New',open_loops:[],checkpoint_message_at:'x'}}));
+  await c.renewMemoryCheckpoint({},'k');assert.equal(calls,1);assert.deepEqual(runs,[['memory_checkpoint','success',80,undefined]]);
+  c.supabaseClient=()=>sb(null,async()=>({error:{message:'permission denied'}}));runs.length=0;const err=console.error;c.console={...console,error:()=>{}};
+  await c.renewMemoryCheckpoint({},'k');console.error=err;assert.equal(runs[0][1],'error');assert.match(runs[0][3],/permission denied/);
+  // Nothing new to sum up: no run, no cost.
+  rows.length=3;runs.length=0;await c.renewMemoryCheckpoint({},'k');assert.deepEqual(runs,[]);assert.equal(calls,2);
+  const src=read('supabase/functions/isabella-chat/index.ts'),wait=src.slice(src.indexOf('const [recentDb, recalled'),src.indexOf('phaseContextMs=Math.max'));
+  assert.match(wait,/readMemoryCheckpoint\(req\)/);assert.doesNotMatch(wait,/renewMemoryCheckpoint|memoryCheckpoint\(sb/,'nothing the person waits for calls a model for the summary');
+  assert.match(src,/EdgeRuntime\?\.waitUntil\?\.\(renewed\)/);
+});
 test('Sofia bridge retains original input, reasoning and call outputs in round two',async()=>{
   const c=edge('sofia-chat');c.Deno.env.get=n=>n==='OPENAI_API_KEY'?'fake':undefined;
   c.startRun=async()=>({id:'run'});c.finishRun=async()=>{};c.snapshot=async()=>({});c.skillCatalog=async()=>[];c.recordUsage=async()=>{};c.theorySearch=async()=>({documents:[]});

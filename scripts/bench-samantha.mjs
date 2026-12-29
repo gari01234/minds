@@ -22,6 +22,7 @@ import { turnInstructions, conversationContext, bareGreeting, DIALOGUE_WINDOW } 
 import { relationshipPolicy } from "../supabase/functions/_shared/relationship-policy.ts";
 import { dialogueTurnInput } from "../supabase/functions/_shared/turn-capability-contract.mjs";
 import { profileTools, profileInstructions } from "../supabase/functions/_shared/assistant-profile.mjs";
+import { OFFICE_DEEP_MODEL } from "../supabase/functions/_shared/chat-model-routing.mjs";
 import { OFFICE_TOOL_NAMES, entwurfAusArgs, entwurfAlsText, entwurfFirmaRegel } from "../supabase/functions/_shared/office-tools.mjs";
 
 const argv = process.argv.slice(2);
@@ -33,7 +34,8 @@ const repeat = Math.max(1, Number(flag("repeat", 1)) || 1);
 const only = flags("case");
 const output = flag("out", null);
 const FAST = process.env.BENCH_MODEL || "gpt-5.6-luna";
-const DEEP = process.env.BENCH_DEEP_MODEL || "gpt-5.6-terra";
+const DEEP = process.env.BENCH_DEEP_MODEL || OFFICE_DEEP_MODEL;
+const DEEP_EFFORT = process.env.BENCH_DEEP_EFFORT || "high";   // as in production since 07.12.2026
 const MAX_ROUNDS = 6;
 
 for (const v of variants) if (!VARIANTS[v]) throw new Error("unknown variant: " + v);
@@ -78,13 +80,16 @@ async function playTurn(scenario, a, history, message, key, afterDraft) {
     ...dialogueTurnInput(stamped, message, { ...DIALOGUE_WINDOW, timeZone: "Europe/Berlin", profile: "office", ownerName: "Mara" })
   ];
   const deepStart = !!a.variant.deepAlways || (a.variant.deepAfterDraft && afterDraft);
-  let model = deepStart ? DEEP : FAST, effort = bareGreeting(message) ? "low" : "medium";
+  let model = deepStart ? DEEP : FAST, effort = bareGreeting(message) ? "low" : deepStart ? DEEP_EFFORT : "medium";
+  const rounds_ms = [];
   let deep = deepStart, rewritten = false, live = a.tools, text = "", draft = null, rounds = 0;
   const usage = { input: 0, output: 0 };
   for (let round = 0; round < MAX_ROUNDS; round++) {
     rounds++;
+    const at = performance.now();
     const data = await call({ model, instructions: a.instructions, input, tools: live, reasoning: { effort },
       max_output_tokens: deep ? 8000 : 4800, store: false }, key);
+    rounds_ms.push(Math.round(performance.now() - at));
     usage.input += data.usage?.input_tokens || 0; usage.output += data.usage?.output_tokens || 0;
     const out = data.output || [];
     const fns = out.filter((x) => x.type === "function_call");
@@ -107,7 +112,7 @@ async function playTurn(scenario, a, history, message, key, afterDraft) {
     }
     input = [...input, ...outputs];
   }
-  return { calls, text, draft, deep, rewritten, rounds, usage, model };
+  return { calls, text, draft, deep, rewritten, rounds, rounds_ms, usage, model };
 }
 
 async function playConversation(scenario, variantName, key) {
@@ -127,7 +132,7 @@ async function playConversation(scenario, variantName, key) {
 }
 
 const report = { version: "samantha-v0.1", generated_at: new Date().toISOString(), mode: dry ? "assembly_check" : "real_model",
-  models: dry ? null : { fast: FAST, deep: DEEP }, repeat, variants, cases: cases.length, results: {} };
+  models: dry ? null : { fast: FAST, deep: DEEP, deep_effort: DEEP_EFFORT }, repeat, variants, cases: cases.length, results: {} };
 
 if (dry) {
   const problems = checkVariants();
@@ -153,7 +158,7 @@ if (dry) {
           plays.push({ pass: checks.every((x) => x.ok), checks, latency_ms: c.latency_ms, prompt: c.prompt,
             usage: c.turns.reduce((u, t) => ({ input: u.input + t.usage.input, output: u.output + t.usage.output }), { input: 0, output: 0 }),
             // Everything she did and said, every turn: read next to the reference.
-            turns: c.turns.map((t) => ({ said: String(t.text || "").slice(0, 2400), model: t.model, deep: t.deep, rewritten: t.rewritten, rounds: t.rounds,
+            turns: c.turns.map((t) => ({ said: String(t.text || "").slice(0, 2400), model: t.model, deep: t.deep, rewritten: t.rewritten, rounds: t.rounds, rounds_ms: t.rounds_ms, usage: t.usage,
               calls: t.calls.map((x) => ({ name: x.name, args: x.name === "entwurf_zeigen" ? x.args : trimArgs(x.args) })) })) });
         } catch (e) {
           if (e?.fatal) { report.error = "provider_rejected_the_bench_key"; report.error_detail = String(e.message || e).slice(0, 300); writeReport(); process.exit(2); }

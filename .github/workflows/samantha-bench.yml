@@ -20,6 +20,14 @@ on:
         description: 'Optional: only these case ids, separated by spaces'
         required: false
         default: ''
+      deep_model:
+        description: 'Optional: the deeper model to play with (default: what the Office runs)'
+        required: false
+        default: ''
+      deep_effort:
+        description: 'Optional: its reasoning effort (default: high, as in production)'
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -45,6 +53,8 @@ jobs:
     timeout-minutes: 90
     env:
       OPENAI_API_KEY: ${{ secrets.MINDS_PARITY_OPENAI_API_KEY }}
+      BENCH_DEEP_MODEL: ${{ inputs.deep_model }}
+      BENCH_DEEP_EFFORT: ${{ inputs.deep_effort }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,6 +84,7 @@ jobs:
             if(r.error){console.log("The bench could not run: "+r.error+". "+(r.error_detail||""));process.exit(0)}
             for(const [v,a] of Object.entries(r.results)){
               console.log(`\n${v}: ${pct(a.pass_rate)} (train ${pct(a.train)}, holdout ${pct(a.holdout)}), ${a.mean_input_tokens} input tokens per conversation`);
+              for(const c of a.cases)for(const p of c.plays||[])console.log(`  ${c.id}: ${(p.turns||[]).map(t=>`${t.model} ${(t.rounds_ms||[]).map(ms=>(ms/1000).toFixed(1)).join(" + ")} s, ${t.usage?.input}/${t.usage?.output} tokens`).join(" | ")||p.error}`);
               for(const c of a.cases.filter(c=>!c.pass_all))console.log(`  - ${c.id} [${c.group}] (${c.passes}/${c.of}): ${c.failed_checks.map(f=>f.name).join("; ")||c.errors.join("; ")}`);
             }'
       - uses: actions/upload-artifact@v4

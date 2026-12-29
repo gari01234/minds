@@ -23,10 +23,19 @@ export function checkpointBatch(rows:any[],maxChars=100000){
   }
   return batch; // Never truncate a message or skip the oldest unprocessed message.
 }
+const lastFlush=async(sb:any,agent:string,conversationId:string)=>checked(await sb.from('minds_memory_flushes').select('id,checkpoint_message_at,checkpoint_message_id,summary,open_loops').eq('agent',agent).eq('conversation_id',conversationId).eq('status','active').order('checkpoint_message_at',{ascending:false}).order('checkpoint_message_id',{ascending:false}).limit(1).maybeSingle(),'checkpoint_read');
+/** The checkpoint that exists already: one read, no model. A turn answers with this one; memoryCheckpoint() writes the next beside it. */
+export async function savedCheckpoint(sb:any,agent:string,conversationId:string){
+  try{
+    if(!sb||!conversationId)return {status:'idle'};
+    const last=await lastFlush(sb,agent,conversationId);
+    return last?{status:'current',...last}:{status:'idle'};
+  }catch(e){return {status:'error',detail:e instanceof Error?e.message:String(e)}}
+}
 export async function memoryCheckpoint(sb:any,apiKey:string,agent:string,conversationId:string,usage:(p:any,m:any)=>Promise<void>){
   try{
     if(!sb||!conversationId)return {status:'idle'};
-    const last=checked(await sb.from('minds_memory_flushes').select('id,checkpoint_message_at,checkpoint_message_id,summary,open_loops').eq('agent',agent).eq('conversation_id',conversationId).eq('status','active').order('checkpoint_message_at',{ascending:false}).order('checkpoint_message_id',{ascending:false}).limit(1).maybeSingle(),'checkpoint_read');
+    const last=await lastFlush(sb,agent,conversationId);
     let q=sb.from('conversation_messages').select('id,role,content,created_at').eq('conversation_id',conversationId).order('created_at',{ascending:true}).order('id',{ascending:true}).limit(100);
     if(last?.checkpoint_message_at){
       const at=last.checkpoint_message_at,id=last.checkpoint_message_id||'00000000-0000-0000-0000-000000000000';
