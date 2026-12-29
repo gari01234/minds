@@ -95,7 +95,6 @@ test('App: receipts go through sayEvent, verified summaries are marked, events r
   assert.match(app,/metadata:\{\.\.\.authorMeta,exposure_scope:exposure,incomplete_response/);
   // A recovered model reply that replaces an error line is Isabella's again.
   assert.match(app,/assistant\.metadata=\{\.\.\.assistant\.metadata,author:null,/);
-  assert.match(app,/answer\.metadata=\{\.\.\.\(answer\.metadata\|\|\{\}\),\.\.\.desiredMeta,author:null\}/);
   // Model replies and questions stay Isabella's.
   assert.match(app,/say\('assistant',result\.question,/);
   assert.match(app,/class="message \$\{m\.role\}\$\{event\?' is-event':''\}"/);

@@ -1,0 +1,5 @@
+# Functions that no longer exist here and are removed from Supabase by .github/workflows/retire-functions.yml.
+# One name per line; a name whose folder still exists in supabase/functions is refused.
+# 29.12.2026, Gari («sí, hazlo»): nothing has called them since 11.11.2026.
+isabella-fast-stream
+isabella-chat-runner

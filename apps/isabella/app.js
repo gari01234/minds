@@ -317,8 +317,8 @@ function init(){
   void recoverReviewedTaskReceipts();
   renderToday();
   renderCalendar();
-  void syncDurableChatJobs();
-  setInterval(()=>{if(!document.hidden)void syncDurableChatJobs()},7000);
+  void reconcileReadOnlyBrowserReceipts();
+  setInterval(()=>{if(!document.hidden)void reconcileReadOnlyBrowserReceipts()},7000);
   const reviewId=reviewRequestIdFromUrl();
   show(reviewId?'assistant':state.screen);
   if(reviewId)setTimeout(()=>void handleReviewDeepLink(),0);
@@ -329,7 +329,7 @@ function init(){
       // Left open past midnight: if the calendar showed «today», it shows the new day when looked at again.
       const now=today();if(now!==calendarToday){const wasToday=state.date===calendarToday;calendarToday=now;if(wasToday){state.date=now;save();if(state.screen==='calendar')renderCalendar()}}
       void markPresenceSeen();
-      void syncDurableChatJobs();
+      void reconcileReadOnlyBrowserReceipts();
       void recoverReviewedTaskReceipts();
       if(state.screen==='calendar')window.ISABELLA_SYNC_PULL_NOW?.();
     }
@@ -1210,8 +1210,6 @@ function sayKeyed(id,role,text,meta={}){
   return existing;
 }
 function say(role,text,meta={}){
-  if(role==='assistant'&&text==='Isabella sigue trabajando…')
-    text=assistantUi('chat_working',text);
   const message={
     id:meta.id||uid(),role,text,at:meta.at||new Date().toISOString(),reaction:null,
     replyTo:meta.replyTo&&meta.replyTo.id?{id:String(meta.replyTo.id),role:meta.replyTo.role==='assistant'?'assistant':'user',text:String(meta.replyTo.text||'')}:null,
@@ -2437,65 +2435,6 @@ async function reconcileReadOnlyBrowserReceipts(){
   }catch(e){console.warn('informational reply recovery failed',e)}
   finally{browserReceiptSyncBusy=false}
 }
-let durableChatSyncBusy=false;
-async function syncDurableChatJobs(){
-  if(durableChatSyncBusy)return;
-  const sb=window.MINDS_SUPABASE;if(!sb)return;
-  durableChatSyncBusy=true;
-  try{
-    const {data:{session}}=await sb.auth.getSession();if(!session)return;
-    const {data,error}=await sb.from('minds_chat_jobs')
-      .select('request_id,user_message,status,reply,incomplete_reason,created_at')
-      .gte('created_at',new Date(Date.now()-48*3600000).toISOString())
-      .order('created_at',{ascending:false}).limit(32);
-    if(error||!data?.length)return;
-    let changed=false;
-    for(const job of [...data].reverse()){
-      const key=String(job.request_id||'');if(!key)continue;
-      let user=state.messages.find(m=>m.role==='user'&&m.metadata?.durable_request_id===key);
-      if(!user){
-        // Older local/remote merges may have dropped the binding before the job returned.
-        // Rebind only an unclaimed, exact-text user turn sent close to this job.
-        const started=Date.parse(job.created_at||'');
-        const candidates=state.messages.filter(m=>m.role==='user'
-          &&String(m.text||'')===String(job.user_message||'')
-          &&!m.metadata?.durable_request_id
-          &&Number.isFinite(started)&&Math.abs(Date.parse(m.at||'')-started)<=90000);
-        if(candidates.length===1){
-          user=candidates[0];
-          user.metadata={...(user.metadata||{}),durable_request_id:key};
-        }else{
-          // A genuinely missing local turn is recovered with its original timestamp.
-          user=say('user',String(job.user_message||''),{metadata:{durable_request_id:key},at:job.created_at});
-        }
-        changed=true;
-      }
-      let answer=state.messages.find(m=>m.role==='assistant'&&m.metadata?.durable_request_id===key);
-      const status=String(job.status||'');
-      const resolved=['completed','incomplete','failed'].includes(status);
-      const reply=status==='completed'?String(job.reply||''):
-        status==='incomplete'?String(job.reply||'')||'La respuesta quedó interrumpida.':
-        status==='failed'?assistantUi('chat_failed','Isabella no pudo terminar esta respuesta. Puedes intentarlo de nuevo.'):
-        assistantUi('chat_working','Isabella sigue trabajando…');
-      const desiredMeta={durable_request_id:key,durable_status:status,
-        incomplete_response:status==='incomplete',
-        incomplete_reason:status==='incomplete'?job.incomplete_reason||'provider_incomplete':null};
-      if(!answer){answer=say('assistant',reply,{metadata:desiredMeta});changed=true}
-      else if(answer.text!==reply||answer.metadata?.durable_status!==status){
-        answer.text=reply;answer.metadata={...(answer.metadata||{}),...desiredMeta,author:null};changed=true;
-      }
-      if(resolved&&user.metadata?.durable_status!==status){
-        user.metadata={...(user.metadata||{}),durable_status:status};changed=true;
-      }
-    }
-    if(changed){
-      state.messages.sort((a,b)=>String(a.at||'').localeCompare(String(b.at||'')));
-      save();renderMessages();
-    }
-  }catch(e){console.warn('durable chat reconciliation failed',e)}
-  finally{durableChatSyncBusy=false;void reconcileReadOnlyBrowserReceipts()}
-}
-
 let voiceTurnEpoch=0;
 async function handle(text,attachments=[],replyTo=null,options={}){
   const voiceTurn=++voiceTurnEpoch;
@@ -2521,17 +2460,6 @@ async function handle(text,attachments=[],replyTo=null,options={}){
       const result=await window.ISABELLA_AI.ask(text||'Te envío esta imagen.',state,{attachments:copy,replyTo,durableRequestId,continuation:candidate,onProgress:event=>{if(event?.phase==='reading')showRead(userTurn?.id);if(event?.label){orb('thinking',event.label);setChatActivity(event.label,event)}},onTextDelta:(delta,full)=>{setChatActivity(assistantUi('chat_answering','✍️ Isabella está respondiendo…'),{done:'Respuesta escrita'});streamAssistantDelta(delta,full)},onTextReset:()=>clearAssistantStream()});
       state.pendingIntent=null;
       clearAssistantStream();
-      if(result?.durable){
-        const key=String(result.durable_request_id||'');
-        // Reconciliation can complete before this acknowledgement reaches Safari.
-        // Never append a second placeholder for the same accepted provider turn.
-        const existing=state.messages.find(m=>m.role==='assistant'&&m.metadata?.durable_request_id===key);
-        if(!existing)say('assistant','Isabella sigue trabajando…',{metadata:{
-          durable_request_id:key,durable_status:result.durable_status||'running'
-        }});
-        void syncDurableChatJobs();
-        return;
-      }
       if(durableRequestId){delete userTurn.metadata.durable_request_id;save()}
       // Missing server provenance is NOT permission to relabel a turn global.
       // Keep it local, including an otherwise reviewable proposal.
@@ -2618,7 +2546,7 @@ async function handle(text,attachments=[],replyTo=null,options={}){
     sayKeyed(assistantKeyFor(durableRequestId),'assistant',e?.message||localFallback(text),{metadata:{author:'system',...(durableRequestId?{
       durable_request_id:durableRequestId,durable_status:'unconfirmed'
     }:{})}});
-    void syncDurableChatJobs();
+    void reconcileReadOnlyBrowserReceipts();
   }
   finally{clearAssistantStream();setChatActivity('');orb();setWorking($('#sendButton'),false)}
 }
@@ -4651,7 +4579,8 @@ function doctorCards(q,now=Date.now()){
   const specialistCounts=specialistRuns.reduce((acc,r)=>{const key=String(r.feature||'').replace(/^specialist_/,'');acc[key]=(acc[key]||0)+1;return acc},{});
   const specialistDetail=Object.entries(specialistCounts).map(([k,v])=>k+' '+v).join(' · ');
   const card=(name,keys,status,detail)=>[name,error(...keys)?'error':status,error(...keys)||detail];
-  const checkpointError=chat?.metadata?.checkpoint_error;
+  // The summary of the older conversation is written beside the answer, in a run of its own.
+  const checkpointError=chat?.metadata?.checkpoint_error||latest('memory_checkpoint')?.error;
   return [
     card('Isabella Chat',['runsQ'],chat?.status==='error'||stale(chat)?'error':chat?.status==='running'?'warn':chat?'ok':'idle',stale(chat)?'Ejecución sin terminar en más de 10 min':chat?chat.status==='running'?'En curso':'Última ejecución '+new Date(chat.started_at).toLocaleTimeString('es-ES'):'Sin actividad en 24 h'),
     card('Rutinas',['routinesQ','runsQ'],bad.length||late.length?'error':routines.length?'ok':'idle',bad.length?bad.length+' con error':late.length?late.length+' retrasadas más de 10 min':routines.length+' activas'),

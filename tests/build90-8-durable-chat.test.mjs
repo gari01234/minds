@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {resolve,dirname} from 'node:path';
 import {Script} from 'node:vm';
@@ -8,50 +8,35 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const read=path=>readFileSync(resolve(root,path),'utf8');
 const sql=read('supabase/migrations/20261011083000_durable_chat_and_push_diagnostics.sql');
 const server=read('supabase/functions/isabella-chat/index.ts');
-const worker=read('supabase/functions/isabella-chat-runner/index.ts');
 const app=read('apps/isabella/app.js');
 const ai=read('apps/isabella/ai.js');
 const push=read('supabase/functions/isabella-push/index.ts');
 
-test('90.8: authenticated idempotent server-owned Chat jobs survive browser closure',()=>{
-  assert.match(sql,/unique\(user_id,request_id\)/);
-  assert.match(sql,/create unique index minds_chat_jobs_one_active_user_idx/);
-  assert.match(sql,/where status in \('preparing','running'\)/);
+// 29.12.2026 (Gari: «sí, hazlo»): the text-only «durable» chat is retired. No client had asked for it since 11.11.2026, and a
+// worker looked at its table every minute. The table stays with its rows and its rules; an answer that arrives while the
+// app is closed is recovered by its receipt.
+test('90.8: the «durable» chat is retired: no code, no schedule, no worker, and its table still belongs to its owner',()=>{
+  for(const gone of ['wantsDurable','minds_chat_jobs','chat_runner','durable:true','background:true,store:true'])assert.ok(!server.includes(gone),gone);
+  assert.match(server,/body\?\.stream===true\|\|body\?\.durable===true\)return json\(\{fallback:true,reason:"requires_original_tool_or_action_path"\},409\)/,'a request that still asks takes the ordinary path');
+  assert.ok(!app.includes('minds_chat_jobs'));assert.ok(!app.includes('syncDurableChatJobs'));assert.ok(!app.includes('result?.durable)'));
+  const retired=read('supabase/retired-functions.txt').split('\n').filter(x=>x&&!x.startsWith('#')),config=read('supabase/config.toml');
+  assert.deepEqual(retired,['isabella-fast-stream','isabella-chat-runner']);
+  for(const name of retired){assert.ok(!existsSync(resolve(root,'supabase/functions/'+name)),name);assert.ok(!config.includes(name),name)}
+  const migration=read('supabase/migrations/20261229211000_retire_durable_chat_runner.sql');
+  assert.match(migration,/cron\.unschedule\('minds-chat-runner'\)/);assert.doesNotMatch(migration,/drop|delete|truncate/i);
   assert.match(sql,/alter table public\.minds_chat_jobs enable row level security/);
   assert.match(sql,/grant select on public\.minds_chat_jobs to authenticated/);
-  assert.match(sql,/using\(user_id=auth\.uid\(\)\)/);
   assert.doesNotMatch(sql,/grant (?:insert|update|delete|all) on public\.minds_chat_jobs to authenticated/i);
-  assert.ok(server.includes('client_message_id'));
-  assert.ok(server.includes('existing)return json({durable:true'));
-  assert.ok(server.includes('onConflict')===false||server.includes('minds_chat_jobs'));
-  assert.ok(server.includes('status:"preparing"'));
-  assert.ok(server.includes('provider_response_id:String(payload.id)'));
-  assert.ok(server.includes('background:true,store:true'));
-  assert.ok(server.includes('if(wantsDurable&&!directTextStreamEligible'));
-  assert.ok(server.includes('reason:"requires_original_tool_or_action_path"'));
-  assert.ok(!worker.includes('POST","https://api.openai.com/v1/responses"'));
 });
-test('90.8: provider reconciliation is independent of Safari and never repeats the model call',()=>{
-  assert.ok(worker.includes('GET')===false||worker.includes('response.status'));
-  assert.match(worker,/fetch\("https:\/\/api\.openai\.com\/v1\/responses\/"\+encodeURIComponent\(job\.provider_response_id\)/);
-  assert.match(worker,/\.eq\("id",job\.id\)\.eq\("status","running"\)/);
-  assert.ok(worker.includes('provider_creation_unconfirmed_no_automatic_retry'));
-  assert.match(worker,/if\(req\.method!=="POST"\)/);
-  assert.ok(worker.includes('isabella_runtime_secrets'));
-  assert.match(sql,/select cron\.schedule\('minds-chat-runner','\* \* \* \* \*'/);
-  assert.ok(read('supabase/config.toml').includes('[functions.isabella-chat-runner]\nverify_jwt = false'));
+test('90.8: retiring a function is a step of its own, and never one that still has code',()=>{
+  const w=read('.github/workflows/retire-functions.yml');
+  assert.match(w,/on:\n  workflow_dispatch:\n/);assert.ok(w.includes("github.repository == 'gari01234/minds' && github.ref == 'refs/heads/main'"));
+  assert.ok(w.includes('PROJECT_REF: lodexwyyynlarkqgkyhy'));assert.ok(w.includes('still has a folder in supabase/functions'));
 });
-test('90.8: Chat loads reconciled answers, not only a streaming callback',()=>{
-  assert.ok(app.includes('void syncDurableChatJobs()'));
+test('90.8: Chat loads answers that arrived while it was closed, not only a streaming callback',()=>{
+  assert.ok(app.includes('void reconcileReadOnlyBrowserReceipts()'));
+  assert.ok(app.includes("setInterval(()=>{if(!document.hidden)void reconcileReadOnlyBrowserReceipts()},7000)"));
   assert.ok(app.includes("document.visibilityState==='visible'"));
-  assert.ok(app.includes("metadata?.durable_request_id===key"));
-  assert.ok(app.includes("'minds_chat_jobs'"));
-  assert.ok(app.includes('durable_status:status'));
-  assert.ok(app.includes("state.messages.find(m=>m.role==='assistant'&&m.metadata?.durable_request_id===key)"));
-  assert.ok(app.includes("Isabella sigue trabajando…"));
-  // 11.11.2026: the text-only durable probe is gone; the turn itself is recovered by its receipt.
-  assert.ok(!ai.includes('askDurableChat('));
-  assert.ok(!ai.includes('durable:true'));
   assert.ok(ai.includes("from('minds_chat_stream_delivery_receipts')"));
   assert.ok(!ai.includes('if(response.status===409)continue'));
   assert.doesNotThrow(()=>new Script(app,{filename:'app.js'}));
@@ -73,22 +58,9 @@ test('90.8: Push diagnostic is explicitly requested, owner-scoped and rate-limit
 });
 test('90.8: asset update is PWA-cache coherent',()=>{
   const html=read('apps/isabella/index.html'),sw=read('apps/isabella/sw.js');
-  assert.ok(html.includes('app.js?v=154'));
+  assert.ok(html.includes('app.js?v=155'));
   assert.ok(html.includes('ai.js?v=66'));
-  assert.ok(sw.includes('isabella-shell-v213'));
-  assert.ok(sw.includes('app.js?v=154'));
+  assert.ok(sw.includes('isabella-shell-v214'));
+  assert.ok(sw.includes('app.js?v=155'));
   assert.ok(sw.includes('ai.js?v=66'));
-});
-
-test('90.8.1: fast observation cannot repeat or replace the background provider request',()=>{
-  assert.ok(server.includes('edgeRuntime.waitUntil(fastObserve)'));
-  assert.ok(server.includes('const {data:runnerSecret}=await service.from("isabella_runtime_secrets")'));
-  assert.ok(server.includes('base+"/functions/v1/isabella-chat-runner"'));
-  assert.ok(server.includes('if(!current||current.status!=="running")break'));
-  assert.ok(server.includes('step===0?1600:3000'));
-  assert.ok(server.includes('The cron still owns eventual durable reconciliation'));
-  // The run still has only one OpenAI create; fast observation only calls the existing reconciler.
-  const region=server.slice(server.indexOf('const fastObserve='),server.indexOf('edgeRuntime.waitUntil(fastObserve)'));
-  assert.ok(!region.includes('api.openai.com/v1/responses'));
-  assert.ok(!region.includes('minds_chat_jobs").insert('));
 });

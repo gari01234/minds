@@ -6,6 +6,8 @@ Gari (07.12.2026): «Súbelos de OpenAI Terra medio a alto» y «si le pregunto 
 - `chat-model-routing.mjs`: en el perfil `office`, todo turno que no sea un saludo a secas ni trabajo de fondo va a Terra (`office_turn`). Window no cambia.
 - `isabella-chat`: en esos turnos el razonamiento es `high` (antes `medium`). El saludo a secas sigue rápido (Luna, `low`).
 - Interruptor sin deploy: secret `OFFICE_CHAT_TERRA=off` devuelve el reparto anterior (Luna para lo cotidiano). `OPENAI_DEEP_MODEL` sigue mandando sobre qué Terra se usa.
+- Desde el 29.12.2026 el Terra del Office es `gpt-6.1-terra` (`OFFICE_DEEP_MODEL`), a mitad de precio; Window sigue con el suyo. Vuelta atrás sin deploy: `OPENAI_DEEP_MODEL=gpt-5.6-terra`.
+- Desde el 29.12.2026 nadie espera al resumen de la conversación antigua: el turno lee el que ya hay y el siguiente se escribe al lado (antes, 10–20 s antes de empezar a contestar). Queda en `minds_agent_runs` (`memory_checkpoint`), también si falla.
 
 ## 2. `office_anleitung`: las guías del propio Office
 - Herramienta solo del Office, de lectura, sin tarjeta. Lee bajo demanda las páginas públicas del Office (GitHub Pages del repo de la oficina):

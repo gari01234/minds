@@ -8,7 +8,6 @@ const read=p=>readFileSync(new URL(p,root),'utf8');
 const policy=read('supabase/functions/_shared/relationship-policy.ts');
 const chat=read('supabase/functions/isabella-chat/index.ts');
 const routine=read('supabase/functions/isabella-routine-runner/index.ts');
-const fast=read('supabase/functions/isabella-fast-stream/index.ts');
 const build=read('apps/isabella/BUILD-77.md');
 
 test('Build 77 is a single-user relationship contract, not a generic personality engine',()=>{
@@ -53,7 +52,6 @@ test('Build 77 uses one shared policy in every user-facing generative runtime',(
   assert.ok(routine.includes('relationshipPolicy("proactive")'));
   assert.ok(chat.includes('ISABELLA_RELATIONSHIP_POLICY_VERSION'));
   assert.ok(routine.includes('ISABELLA_RELATIONSHIP_POLICY_VERSION'));
-  assert.ok(!fast.includes('relationshipPolicy('));
 });
 
 test('Build 77 preserves POM accepted-only influence in proactive output',()=>{
