@@ -6,6 +6,7 @@ import {liveOriginAllowed,liveCorsOrigin,liveOwner,liveOriginalVoiceAllowed} fro
 // https://developers.openai.com/api/docs/guides/voice-webrtc
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2";
+import {connectedApp} from "../_shared/connected-app.mjs";
 
 const ORIGIN="https://gari01234.github.io";
 const ASSISTANT_PROFILE=resolveAssistantProfile(Deno.env.get("ASSISTANT_PROFILE")||"window");
@@ -69,6 +70,7 @@ Deno.serve(async(req:Request)=>{
   if(!liveOriginAllowed(origin,ASSISTANT_PROFILE.id))return json({error:"origin_not_allowed"},403,origin);
   if(req.method==="OPTIONS")return new Response(null,{status:204,headers:cors(origin)});
   if(req.method!=="POST")return json({error:"method_not_allowed"},405,origin);
+  if(connectedApp(req))return json({error:"connected_app_not_allowed"},403,origin);
 
   const id=identity(req);
   if(!id)return json({error:"auth_required"},401,origin);

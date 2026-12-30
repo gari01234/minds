@@ -1,6 +1,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {connectedApp} from "../_shared/connected-app.mjs";
 
 const cors={
   "Access-Control-Allow-Origin":"*",
@@ -232,6 +233,7 @@ async function runJob(opts:any){
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(connectedApp(req))return json({error:"connected_app_not_allowed"},403);
   const authHeader=req.headers.get("Authorization")||"";if(!authHeader)return json({error:"unauthorized"},401);
   let body:any={};try{body=await req.json()}catch{return json({error:"invalid_json"},400)}
   const url=Deno.env.get("SUPABASE_URL")||"";
