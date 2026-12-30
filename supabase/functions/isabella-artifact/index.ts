@@ -1,6 +1,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {connectedApp} from "../_shared/connected-app.mjs";
 import { Document, Packer, Paragraph, TextRun, HeadingLevel } from "npm:docx@9.5.1";
 import { PDFDocument, StandardFonts, rgb } from "npm:pdf-lib@1.17.1";
 
@@ -91,6 +92,7 @@ async function recordUsage(sb:any,userId:string,feature:string,model:string,usag
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(connectedApp(req))return json({error:"connected_app_not_allowed"},403);
   const auth=req.headers.get("Authorization")||"";if(!auth)return json({error:"unauthorized"},401);
   let body:any={};try{body=await req.json()}catch{return json({error:"invalid_json"},400)}
   const url=Deno.env.get("SUPABASE_URL")||"";

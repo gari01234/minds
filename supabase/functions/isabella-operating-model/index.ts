@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2";
+import {connectedApp} from "../_shared/connected-app.mjs";
 
 const RESPONSES="https://api.openai.com/v1/responses";
 const DIMS=["scheduling","task_management","work_rhythm","interruptions","planning","decision_style","communication","tooling","review"];
@@ -82,6 +83,7 @@ function explicitObservation(o:any){
 
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(connectedApp(req))return json({error:"connected_app_not_allowed"},403);
   const auth=String(req.headers.get("Authorization")||"");
   const token=auth.replace(/^Bearer\s+/i,"").trim();
   if(!token)return json({error:"auth_required"},401);

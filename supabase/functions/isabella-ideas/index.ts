@@ -1,6 +1,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {connectedApp} from "../_shared/connected-app.mjs";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
 function json(data:unknown,status=200){return new Response(JSON.stringify(data),{status,headers:{...cors,"Content-Type":"application/json; charset=utf-8"}})}
 function extractText(payload:any){
@@ -34,6 +35,7 @@ async function recordUsage(sb:any,userId:string,model:string,usage:any){
 }
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(connectedApp(req))return json({error:"connected_app_not_allowed"},403);
   const auth=req.headers.get("Authorization")||"";if(!auth)return json({error:"unauthorized"},401);
   let body:any={};try{body=await req.json()}catch{return json({error:"invalid_json"},400)}
   const url=Deno.env.get("SUPABASE_URL")||"";let key=Deno.env.get("SUPABASE_ANON_KEY")||"";try{const keys=JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")||"{}");key=keys?.default||key}catch{}

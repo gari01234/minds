@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2";
+import {connectedApp} from "../_shared/connected-app.mjs";
 import {
   CAPABILITY_RUNTIME_VERSION,GENERAL_EXECUTION_MODEL,startGeneralExecution,
   reconcileCapabilityRun,cancelGeneralExecution
@@ -83,6 +84,7 @@ async function resolveInputFiles(sb:any,userId:string,refs:any[]){
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(connectedApp(req))return json({error:"connected_app_not_allowed"},403);
   const token=String(req.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"").trim();
   if(!token)return json({error:"auth_required"},401);
 

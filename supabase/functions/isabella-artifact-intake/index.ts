@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2";
+import {connectedApp} from "../_shared/connected-app.mjs";
 
 function json(data:unknown,status=200){
   return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8"}});
@@ -17,6 +18,7 @@ function safeName(path:string,kind:string){
 
 Deno.serve(async(req:Request)=>{
   if(req.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(connectedApp(req))return json({error:"connected_app_not_allowed"},403);
   const authHeader=String(req.headers.get("Authorization")||"");
   const token=authHeader.replace(/^Bearer\s+/i,"").trim();
   if(!token)return json({error:"auth_required"},401);

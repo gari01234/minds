@@ -3,6 +3,7 @@ import {liveConversation} from "../_shared/live-context.mjs";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {openConversation,closeConversation} from "../_shared/conversations.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {connectedApp} from "../_shared/connected-app.mjs";
 import {checked,nextToolInput,userMessage,transientInstructions,memoryCheckpoint,savedCheckpoint} from "../_shared/cognitive.ts";
 import {relationshipPolicy,ISABELLA_RELATIONSHIP_POLICY_VERSION} from "../_shared/relationship-policy.ts";
 import {capabilityPromptSummary,CAPABILITY_REGISTRY_VERSION} from "../_shared/capability-registry.ts";
@@ -2867,6 +2868,7 @@ async function persistServerAssistantTurn(req:Request,row:any){
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  if (connectedApp(req)) return json({ error: "connected_app_not_allowed" }, 403);
 
   let body: any;
   try { body = await req.json(); }

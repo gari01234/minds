@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {connectedApp} from "../_shared/connected-app.mjs";
 import { ensureVapidKeys,VAPID_SUBJECT } from "../_shared/webpush.ts";
 import { sendPushNotification,WebPushError } from "npm:@mmmike/web-push@1.3.0/send";
 
@@ -15,6 +16,7 @@ function json(data:unknown,status=200){return new Response(JSON.stringify(data),
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({error:"method_not_allowed"},405);
+  if(connectedApp(req))return json({error:"connected_app_not_allowed"},403);
 
   const url=Deno.env.get("SUPABASE_URL")||"";
   const anon=Deno.env.get("SUPABASE_ANON_KEY")||"";
