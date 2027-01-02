@@ -13,9 +13,11 @@ const chat=read('supabase/functions/isabella-chat/index.ts');
 test('two tools, only in the Office: reading needs nothing, a thought needs its words',()=>{
   for(const n of ['read_notizbuch','note_to_notizbuch'])assert.ok(OFFICE_TOOL_NAMES.has(n),n+': Window refuses it like the other Office tools');
   const lesen=OFFICE_TOOLS.find(x=>x.name==='read_notizbuch'),schreiben=OFFICE_TOOLS.find(x=>x.name==='note_to_notizbuch');
-  assert.deepEqual([lesen.parameters.required,Object.keys(lesen.parameters.properties)],[undefined,['suche','text','ab_absatz']]);
+  assert.deepEqual([lesen.parameters.required,Object.keys(lesen.parameters.properties)],[undefined,['suche','text','ab_absatz','aehnlich','worin']]);
   assert.deepEqual(schreiben.parameters.required,['gedanke']);
   assert.match(lesen.description,/private to the member/);assert.match(lesen.description,/not on your own in project work/);assert.match(lesen.description,/Marked does not mean agreed/);assert.match(lesen.description,/Read-only\.$/);
+  assert.match(lesen.description,/understands kinds, colours, times and moods/);assert.deepEqual(lesen.parameters.properties.worin.enum,['alles','inhalt','stimmung','licht','farbe','aufbau']);
+  assert.doesNotMatch(lesen.description+OFFICE_TOOL_RULES.slice(OFFICE_TOOL_RULES.indexOf('OFFICE · NOTIZBUCH')),/Sof[ií]a/,'the notebook\'s assistant has no name');
   assert.match(schreiben.description,/not summarised, not improved/);assert.match(schreiben.description,/Always a proposal the member confirms\.$/);
   assert.deepEqual(profileTools([lesen,schreiben],'office','Alex Beispiel').map(x=>x.name),['read_notizbuch','note_to_notizbuch'],'the Office profile does not filter them out');
 });
@@ -26,6 +28,10 @@ test('the request is cleaned before it leaves the engine; nothing else can be re
   assert.deepEqual(notizbuchAnfrage({ab_absatz:7}),{werkzeug:'notizbuch'},'a paragraph needs its text');
   assert.deepEqual(notizbuchAnfrage({text:'x'.repeat(900),ab_absatz:-2}),{werkzeug:'notizbuch',text:'x'.repeat(200)});
   assert.deepEqual(notizbuchAnfrage(null),{werkzeug:'notizbuch'});
+  const link='https://office.example/notizbuch.html?ansicht=buch&ding=aaaaaaaa-0000-4000-8000-000000000001';
+  assert.deepEqual(notizbuchAnfrage({aehnlich:link,worin:'licht'}),{werkzeug:'notizbuch',aehnlich:link,worin:'licht'});
+  assert.deepEqual(notizbuchAnfrage({aehnlich:link,worin:'preis'}),{werkzeug:'notizbuch',aehnlich:link},'an unknown sense means in everything');
+  assert.deepEqual(notizbuchAnfrage({aehnlich:link,text:'Die Tür'}),{werkzeug:'notizbuch',text:'Die Tür'},'a text that is named is opened');
 });
 
 test('a thought stays as it was said and waits for the card; without words she asks',()=>{
