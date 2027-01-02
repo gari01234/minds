@@ -9,11 +9,15 @@
 "share.save" = "Guardar";
 "share.cancel" = "Cancelar";
 "share.office.reads" = "El archivo va al Desktop del proyecto. La IA del Office lo leerá en unos minutos.";
-"share.office.filesonly" = "En un proyecto de Office se guardan archivos, no textos ni enlaces.";
 "share.office.open" = "Abre Window una vez en Office y aquí estarán tus proyectos.";
 "share.office.noprojects" = "No estás en el equipo de ningún proyecto activo.";
 "share.office.saved" = "Guardado en %@.";
 "share.office.staged" = "Guardado. Se subirá en cuanto abras Window.";
+"share.where" = "Adónde";
+"share.notebook" = "Mi libreta (Mein Notizbuch)";
+"share.notebook.note" = "Unas palabras, si quieres";
+"share.notebook.reads" = "Queda enseguida en tu libreta del Office, en todos tus dispositivos. Solo tú la ves.";
+"share.notebook.saved" = "Ya está en tu libreta.";
 "share.personal.note" = "El original quedará pendiente de revisión en Isabella.";
 "share.personal.saved" = "Guardado. Revísalo en Isabella.";
 "share.error" = "No se guardó: %@";

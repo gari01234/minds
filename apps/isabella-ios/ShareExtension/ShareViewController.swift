@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 
 // Share sheet with two accounts, Office first (Gari uses it far more):
 // - Office: the files go to the Desktop of a project (the projects in whose team the person is),
-//   into the folder they choose. With a valid access token now; otherwise staged for the app.
+//   into the folder they choose. Pictures, links and sentences can go into the person's own
+//   «Mein Notizbuch» instead. With a valid access token now; otherwise staged for the app.
 // - Persönlich: as before, an original in the App Group's private inbox, reviewed in Isabella.
 // The extension never refreshes a session and never calls Isabella.
 @MainActor
@@ -50,6 +51,9 @@ final class ShareModel {
     var files: [SharedFile] = []
     var text: String?
     var sourceURL: URL?
+    var pageTitle: String?
+    var note = ""
+    var previews: [UUID: UIImage] = [:]
     var projects: [OfficeShareProject] = []
     var folders: [OfficeShareFolder] = []
     var projectID: String?
@@ -63,9 +67,15 @@ final class ShareModel {
 
     var canSave: Bool {
         guard !loading, !busy, !done else { return false }
-        if account == .office { return !files.isEmpty && projectID != nil }
+        if account == .office { return toNotebook ? notebookPossible : !files.isEmpty && projectID != nil }
         return !files.isEmpty || text != nil
     }
+
+    // Pictures, links and sentences; other files belong to a project.
+    var notebookPossible: Bool {
+        officeAvailable && (files.isEmpty ? text != nil : files.allSatisfy { $0.mime.hasPrefix("image/") })
+    }
+    var toNotebook: Bool { projectID == OfficeNotebook.targetID }
 
     // «Pläne › Eingang», sorted, for the folder picker.
     var folderRows: [(id: String, label: String)] {
@@ -87,19 +97,26 @@ final class ShareModel {
         if officeAvailable { await loadOffice() }
         loading = false
         if files.isEmpty && text == nil { status = L("share.unsupported") }
+        for file in files where file.mime.hasPrefix("image/") {
+            let url = file.url
+            if let image = await Task.detached(operation: { OfficeNotebook.thumbnail(at: url, edge: 320) }).value {
+                previews[file.id] = UIImage(cgImage: image)
+            }
+        }
     }
 
     private func loadItems() async {
-        let providers = (context?.inputItems ?? [])
-            .compactMap { $0 as? NSExtensionItem }
-            .flatMap { $0.attachments ?? [] }
+        let items = (context?.inputItems ?? []).compactMap { $0 as? NSExtensionItem }
+        let providers = items.flatMap { $0.attachments ?? [] }
+        pageTitle = items.compactMap { ($0.attributedTitle ?? $0.attributedContentText)?.string }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
         guard let incoming = try? OfficeShareStore.incomingDirectory() else { return }
         for provider in providers.prefix(10) {
             // A file before its textual preview: Outlook's «Drucken» hands over a PDF.
             let identifier = provider.registeredTypeIdentifiers.first { id in
                 guard let type = UTType(id) else { return false }
                 return type.conforms(to: .image) || type.conforms(to: .pdf)
-                    || (type.conforms(to: .data) && !type.conforms(to: .text))
+                    || (type.conforms(to: .data) && !type.conforms(to: .text) && !type.conforms(to: .url))
             }
             if let identifier, let file = await Self.copyFile(provider, identifier: identifier, into: incoming) {
                 files.append(file)
@@ -170,6 +187,8 @@ final class ShareModel {
             officeHint = cache == nil && OfficeShareKeychain.access() == nil ? L("share.office.open") : L("share.office.noprojects")
         }
         projectID = projects.first(where: { $0.id == last?.projectID })?.id ?? projects.first?.id
+        // A link or a sentence has only one place to go; a picture goes where the last one went.
+        if notebookPossible, files.isEmpty || projectID == nil || last?.isNotebook == true { projectID = OfficeNotebook.targetID }
         selectProject(preferredFolder: last?.projectID == projectID ? last?.folderID : nil)
     }
 
@@ -209,7 +228,44 @@ final class ShareModel {
         }
     }
 
+    // Into the person's own notebook: pictures, or the link or sentence, which waits like a file if it must.
+    private func saveNotebook() async {
+        OfficeShareStore.saveLast(.notebook)
+        if files.isEmpty, let text, let incoming = try? OfficeShareStore.incomingDirectory() {
+            let url = incoming.appendingPathComponent(UUID().uuidString.lowercased())
+            guard (try? text.write(to: url, atomically: true, encoding: .utf8)) != nil else {
+                status = String(format: L("share.error"), L("share.content")); return
+            }
+            files = [SharedFile(url: url, name: "", mime: "text/plain")]
+        }
+        var staged = 0
+        var failures: [SharedFile] = []
+        for (index, file) in files.enumerated() {
+            // The words belong to what was shared, not to every single picture.
+            let extra = OfficeNotebookNote(words: index == 0 ? note : "", link: sourceURL?.absoluteString,
+                                           title: pageTitle == text ? nil : pageTitle)
+            if let access = OfficeShareKeychain.access(),
+               (try? await OfficeShareUploader(access: access).saveToNotebook(
+                    id: file.id, fileAt: file.url, name: file.name, mime: file.mime, note: extra, at: Date())) != nil {
+                try? FileManager.default.removeItem(at: file.url)
+            } else if let user = OfficeShareKeychain.userID,
+                      (try? OfficeShareStore.stage(fileAt: file.url, name: file.name, mime: file.mime,
+                                                   target: .notebook, userID: user, id: file.id, note: extra)) != nil {
+                staged += 1
+            } else {
+                failures.append(file)
+            }
+        }
+        if !failures.isEmpty {
+            status = String(format: L("share.error"), failures.map(\.name).joined(separator: ", "))
+            files = failures
+            return
+        }
+        finish(staged == 0 ? L("share.notebook.saved") : L("share.office.staged"))
+    }
+
     private func saveOffice() async {
+        if toNotebook { await saveNotebook(); return }
         guard let target else { status = L("share.office.noprojects"); return }
         OfficeShareStore.saveLast(target)
         var uploaded = 0, staged = 0
@@ -269,30 +325,55 @@ struct ShareRootView: View {
                 Section(L("share.content")) {
                     if model.loading {
                         ProgressView()
-                    } else if model.files.count == 1 {
-                        TextField(L("share.name"), text: $model.files[0].name)
-                    } else {
-                        ForEach(model.files) { Text($0.name).lineLimit(1) }
+                    } else if !model.previews.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(model.files) { file in
+                                    if let image = model.previews[file.id] {
+                                        Image(uiImage: image).resizable().scaledToFit().frame(height: 120)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                                            .accessibilityLabel(file.name)
+                                    }
+                                }
+                            }
+                        }
                     }
-                    if let text = model.text, model.account == .personal {
-                        Text(text).lineLimit(3).foregroundStyle(.secondary)
+                    if !model.loading, !(model.account == .office && model.toNotebook) {
+                        if model.files.count == 1 {
+                            TextField(L("share.name"), text: $model.files[0].name)
+                        } else if model.previews.isEmpty {
+                            ForEach(model.files) { Text($0.name).lineLimit(1) }
+                        }
+                    }
+                    if let text = model.text, model.account == .personal || model.toNotebook {
+                        Text(model.pageTitle ?? text).lineLimit(3).foregroundStyle(.secondary)
+                    }
+                    if model.account == .office, model.toNotebook, !model.loading {
+                        TextField(L("share.notebook.note"), text: $model.note, axis: .vertical).lineLimit(1...5)
                     }
                 }
                 if model.account == .office {
                     Section {
-                        if model.projects.isEmpty {
+                        if model.projects.isEmpty && !model.notebookPossible {
                             Text(model.officeHint ?? "").foregroundStyle(.secondary)
                         } else {
-                            Picker(L("share.project"), selection: $model.projectID) {
-                                ForEach(model.projects) { Text($0.label).tag(Optional($0.id)) }
+                            Picker(model.notebookPossible ? L("share.where") : L("share.project"), selection: $model.projectID) {
+                                if model.notebookPossible {
+                                    Text(L("share.notebook")).tag(Optional(OfficeNotebook.targetID))
+                                }
+                                if !model.files.isEmpty {
+                                    ForEach(model.projects) { Text($0.label).tag(Optional($0.id)) }
+                                }
                             }
+                        }
+                        if !model.toNotebook, !model.projects.isEmpty {
                             Picker(L("share.folder"), selection: $model.folderID) {
                                 Text(L("share.folder.root")).tag(String?.none)
                                 ForEach(model.folderRows, id: \.id) { Text($0.label).tag(Optional($0.id)) }
                             }
                         }
                     } footer: {
-                        Text(model.files.isEmpty && model.text != nil ? L("share.office.filesonly") : L("share.office.reads"))
+                        Text(model.toNotebook ? L("share.notebook.reads") : L("share.office.reads"))
                     }
                 } else {
                     Section { Text(L("share.personal.note")).foregroundStyle(.secondary) }
