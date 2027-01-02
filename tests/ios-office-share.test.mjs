@@ -54,6 +54,27 @@ test("Office first; the extension knows the office address and takes up to ten f
   assert.match(project, /- ShareExtension\n\s*- CaptureShared\n\s*- OfficeShared\n/);
 });
 
+test("«Mein Notizbuch»: pictures, links and sentences of the person, same paths and rows as the web page", () => {
+  // notizbuch-dinge.js: two JPEGs under the person's own area, then the row; nobody else reads them.
+  assert.match(shared, /let base = "\\\(access\.userID\)\/personal\/notizbuch\/\\\(key\)"/);
+  assert.match(shared, /storeNotebookPicture\(picture\.full, at: base \+ "\.jpg"\)[\s\S]{0,120}storeNotebookPicture\(picture\.preview, at: base \+ "-klein\.jpg"\)[\s\S]{0,700}insertNotebookEntry\(key, kind: "bild"/);
+  for (const field of ["pfad", "klein", "b", "h", "farbe", "name"]) assert.match(shared, new RegExp(`"${field}": `), field);
+  assert.match(shared, /rest\/v1\/office_notizbuch_eintraege/);
+  for (const field of ["id", "art", "inhalt", "daten", "am"]) assert.match(shared, new RegExp(`"${field}": `), field);
+  assert.match(shared, /edge: 2000, quality: 0\.86/);
+  assert.match(shared, /edge: 640, quality: 0\.8\b/);
+  // A second try after a lost answer adds nothing twice, and what cannot be read does not block the queue.
+  assert.match(shared, /resolution=ignore-duplicates,return=minimal/);
+  assert.match(share, /target: \.notebook, userID: user, id: file\.id, note: extra\)/);
+  assert.match(app, /if item\.target\.isNotebook \{\s*try await uploader\.saveToNotebook\(id: item\.id,/);
+  assert.match(app, /catch OfficeShareError\.tooLarge, OfficeShareError\.unreadable \{\s*OfficeShareStore\.remove\(item\)/);
+  // Files staged by an older build have no note and still decode.
+  assert.match(shared, /var note: OfficeNotebookNote\?  \/\/ only for the notebook/);
+  // Only pictures, links and sentences; other files belong to a project. The sheet opens no page on its own.
+  assert.match(share, /files\.isEmpty \? text != nil : files\.allSatisfy \{ \$0\.mime\.hasPrefix\("image\/"\) \}/);
+  assert.doesNotMatch(share + shared, /LPMetadataProvider|import LinkPresentation/);
+});
+
 test("every share text exists in German and Spanish, and the office text says KI, not Romy", () => {
   const keys = [...new Set([...share.matchAll(/L\("([a-z.]+)"\)/g)].map(m => m[1]))];
   assert.ok(keys.length >= 15, "the sheet's texts are localized");

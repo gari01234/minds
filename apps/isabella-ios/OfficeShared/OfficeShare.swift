@@ -1,5 +1,8 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Security
+import UniformTypeIdentifiers
 
 // Saving into the Desktop of a TBA Office project from the iOS share sheet (Outlook: «Drucken» →
 // PDF, attachments with «Teilen»). Same storage path and row as the office web page
@@ -7,7 +10,9 @@ import Security
 // name>, then a minds_work_files row. RLS and the team guard decide; nothing here widens access.
 // The share sheet never refreshes a session (Supabase rotates refresh tokens; the app is their only
 // owner): with an expired access token it stages the file and the app uploads it when it opens.
-// Compiled into the app and the Share Extension.
+// Since 02.01.2027 there is a second place to save to: the person's own «Mein Notizbuch» (OfficeNotebook
+// below). Same queue, same rule about the session.
+// Compiled into the app, the Share Extension and the widget.
 
 struct OfficeShareProject: Codable, Hashable, Identifiable {
     let id: String          // office_projects.id, which is also the project's client_key
@@ -30,6 +35,19 @@ struct OfficeShareTarget: Codable, Hashable {
     let folderID: String?
     let folderLabel: String?
     var label: String { [projectLabel, folderLabel].compactMap { $0 }.joined(separator: " › ") }
+
+    // «Mein Notizbuch» stands in the place of a project.
+    static let notebook = OfficeShareTarget(projectID: OfficeNotebook.targetID, projectLabel: "Mein Notizbuch",
+                                            folderID: nil, folderLabel: nil)
+    var isNotebook: Bool { projectID == OfficeNotebook.targetID }
+}
+
+// What goes along with something for the notebook: the person's own words, where it comes from and the
+// title of that page.
+struct OfficeNotebookNote: Codable, Hashable {
+    var words: String = ""
+    var link: String?
+    var title: String?
 }
 
 struct OfficeShareAccess {
@@ -38,7 +56,7 @@ struct OfficeShareAccess {
 }
 
 enum OfficeShareError: LocalizedError {
-    case notConfigured, http(Int), invalidResponse, noAppGroup, tooLarge
+    case notConfigured, http(Int), invalidResponse, noAppGroup, tooLarge, unreadable
 
     var errorDescription: String? {
         switch self {
@@ -47,6 +65,7 @@ enum OfficeShareError: LocalizedError {
         case .invalidResponse: return "Office hat unerwartet geantwortet."
         case .noAppGroup: return "Der gemeinsame Speicher der App fehlt."
         case .tooLarge: return "Die Datei ist größer als 50 MB."
+        case .unreadable: return "Das lässt sich nicht lesen."
         }
     }
 }
@@ -122,6 +141,7 @@ enum OfficeShareStore {
         let size: Int
         let target: OfficeShareTarget
         let createdAt: Date
+        var note: OfficeNotebookNote?  // only for the notebook; files staged by older builds have none
     }
 
     private static let cacheKey = "office.share.cache.v1"
@@ -180,12 +200,12 @@ enum OfficeShareStore {
     // Moves a received file into the queue for the app, with its target and owner.
     @discardableResult
     static func stage(fileAt url: URL, name: String, mime: String, target: OfficeShareTarget,
-                      userID: String) throws -> Pending {
+                      userID: String, id: UUID = UUID(), note: OfficeNotebookNote? = nil) throws -> Pending {
         let directory = try directory("PendingOfficeUploads")
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         guard size <= OfficeShareConfig.maxBytes else { throw OfficeShareError.tooLarge }
-        let item = Pending(id: UUID(), userID: userID, name: name, mime: mime, size: size,
-                           target: target, createdAt: Date())
+        let item = Pending(id: id, userID: userID, name: name, mime: mime, size: size,
+                           target: target, createdAt: Date(), note: note)
         let stem = item.id.uuidString.lowercased()
         let payload = directory.appendingPathComponent(stem + ".source")
         let manifest = directory.appendingPathComponent(stem + ".json")
@@ -338,6 +358,53 @@ struct OfficeShareUploader {
         }
     }
 
+    // Something for the person's own notebook: a picture, or words and links that waited in a text file.
+    // id belongs to the thing, not to the attempt: a second try after a lost answer adds nothing twice.
+    func saveToNotebook(id: UUID, fileAt url: URL, name: String, mime: String,
+                        note: OfficeNotebookNote?, at date: Date) async throws {
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size <= OfficeShareConfig.maxBytes else { throw OfficeShareError.tooLarge }
+        let key = id.uuidString.lowercased(), note = note ?? OfficeNotebookNote()
+        guard mime.hasPrefix("image/") else {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { throw OfficeShareError.unreadable }
+            let entry = OfficeNotebook.entry(text: text, note: note)
+            guard !(entry.kind == "text" && entry.words.isEmpty) else { throw OfficeShareError.unreadable }
+            try await insertNotebookEntry(key, kind: entry.kind, words: entry.words, details: entry.details, at: date)
+            return
+        }
+        guard let picture = OfficeNotebook.picture(at: url) else { throw OfficeShareError.unreadable }
+        let base = "\(access.userID)/personal/notizbuch/\(key)"
+        try await storeNotebookPicture(picture.full, at: base + ".jpg")
+        try await storeNotebookPicture(picture.preview, at: base + "-klein.jpg")
+        var details: [String: Any] = ["pfad": base + ".jpg", "klein": base + "-klein.jpg", "b": picture.width,
+                                      "h": picture.height, "farbe": picture.color, "name": String(name.prefix(200))]
+        if let link = note.link { details["url"] = String(link.prefix(2000)) }
+        try await insertNotebookEntry(key, kind: "bild", words: note.words, details: details, at: date)
+    }
+
+    private func storeNotebookPicture(_ data: Data, at path: String) async throws {
+        let store = try request("storage/v1/object/minds-work/" + path, method: "POST",
+                                headers: ["Content-Type": "image/jpeg", "x-upsert": "false"])
+        let (body, response) = try await URLSession.shared.upload(for: store, from: data)
+        if let http = response as? HTTPURLResponse, [400, 409].contains(http.statusCode),
+           String(decoding: body, as: UTF8.self).contains("already exists") { return }
+        try checked(response)
+    }
+
+    private func insertNotebookEntry(_ id: String, kind: String, words: String, details: [String: Any],
+                                     at date: Date) async throws {
+        var insert = try request("rest/v1/office_notizbuch_eintraege", method: "POST",
+                                 query: [URLQueryItem(name: "on_conflict", value: "id")],
+                                 headers: ["Content-Type": "application/json",
+                                           "Prefer": "resolution=ignore-duplicates,return=minimal"])
+        insert.httpBody = try JSONSerialization.data(withJSONObject: [
+            "id": id, "art": kind, "inhalt": String(words.prefix(40_000)), "daten": details,
+            "am": ISO8601DateFormatter().string(from: date)
+        ] as [String: Any])
+        let (_, response) = try await URLSession.shared.data(for: insert)
+        try checked(response)
+    }
+
     static func storagePath(userID: String, projectID: String, folderID: String?, name: String) -> String {
         let millis = Int(Date().timeIntervalSince1970 * 1000)
         let letters = Array("abcdefghijklmnopqrstuvwxyz0123456789")
@@ -362,5 +429,95 @@ struct OfficeShareUploader {
             return "document"
         }
         return "file"
+    }
+}
+
+// «Mein Notizbuch» of TBA Office as a place to save to (Gari, 02.01.2027: «mi libreta que une todo eso»; a
+// photo, a page of a paper notebook, a link from Pinterest or Safari, a sentence). Same paths and rows as the
+// office web page (notizbuch-dinge.js): two JPEGs in minds-work/<user>/personal/notizbuch/, then a row in
+// office_notizbuch_eintraege. Only the person reads them (RLS). What is to be seen on a picture is looked at
+// when the notebook opens.
+enum OfficeNotebook {
+    static let targetID = "notizbuch"
+
+    struct Picture {
+        let full: Data
+        let preview: Data
+        let width: Int
+        let height: Int
+        let color: String
+    }
+
+    // 2000 and 640 pixels as on the web page, upright, on white. ImageIO reads a large photo in pieces: the
+    // share sheet has little memory.
+    static func picture(at url: URL) -> Picture? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let full = jpeg(source, edge: 2000, quality: 0.86),
+              let preview = jpeg(source, edge: 640, quality: 0.8) else { return nil }
+        return Picture(full: full.data, preview: preview.data, width: full.image.width, height: full.image.height,
+                       color: averageColor(preview.image))
+    }
+
+    static func thumbnail(at url: URL, edge: Int) -> CGImage? {
+        CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
+            .flatMap { smaller($0, edge: edge) }
+    }
+
+    private static func smaller(_ source: CGImageSource, edge: Int) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: edge
+        ] as CFDictionary)
+    }
+
+    private static func jpeg(_ source: CGImageSource, edge: Int, quality: Double) -> (data: Data, image: CGImage)? {
+        guard let small = smaller(source, edge: edge), let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: small.width, height: small.height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        let frame = CGRect(x: 0, y: 0, width: small.width, height: small.height)
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        context.fill(frame)
+        context.draw(small, in: frame)
+        let data = NSMutableData()
+        guard let flat = context.makeImage(),
+              let out = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(out, flat, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        guard CGImageDestinationFinalize(out) else { return nil }
+        return (data as Data, flat)
+    }
+
+    // The colour that holds the place of a picture until it is there.
+    private static func averageColor(_ image: CGImage) -> String {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return "#d9d9d9" }
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else { return "#d9d9d9" }
+        return String(format: "#%02x%02x%02x", bytes[0], bytes[1], bytes[2])
+    }
+
+    // A link alone or with a few words is a link; anything longer is a thought. As linkAus in notizbuch-kern.js.
+    static func entry(text: String, note: OfficeNotebookNote) -> (kind: String, words: String, details: [String: Any]) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = note.words.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found = text.range(of: "https?://[^\\s<>\"']+", options: [.regularExpression, .caseInsensitive])
+            .map { String(text[$0]).trimmingCharacters(in: CharacterSet(charactersIn: ").,;:!?»")) }
+        let link = note.link ?? found
+        let rest = (link.map { text.replacingOccurrences(of: $0, with: " ") } ?? text)
+            .replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let link, rest.count <= 300, rest.range(of: "https?://", options: .regularExpression) == nil {
+            var details: [String: Any] = ["url": String(link.prefix(2000))]
+            // What the other app says about the link is its title; the person's own words stay theirs.
+            let title = (note.title ?? rest).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !title.isEmpty, !title.contains("://") { details["titel"] = String(title.prefix(200)) }
+            return ("link", words, details)
+        }
+        let source = note.link.flatMap { text.contains($0) ? nil : $0 }
+        return ("text", [words, text, source].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n\n"), [:])
     }
 }

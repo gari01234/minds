@@ -43,7 +43,7 @@ test('reading goes through the Office function with the member\'s session; an ou
 
 test('rules: only when they speak about it, in their words, and nothing leaves the Notizbuch unasked',()=>{
   const r=OFFICE_TOOL_RULES;
-  assert.match(r,/OFFICE · NOTIZBUCH: «Mein Notizbuch» es la herramienta de lectura del Office/);
+  assert.match(r,/OFFICE · NOTIZBUCH: «Mein Notizbuch» es la libreta del Office: textos sobre arquitectura para todos, y lo que cada persona subraya, comenta, piensa, reúne \(fotos, páginas de papel, croquis, enlaces, por temas\)/);
   assert.match(r,/no lo abras por tu cuenta en asuntos de un proyecto\./);assert.match(r,/Nunca le atribuyas una idea que no haya escrito o dicho\./);
   assert.match(r,/Nada de su Notizbuch pasa a un proyecto, a una tarea, a un mensaje o al Projektwissen sin que lo pida\./);
 });

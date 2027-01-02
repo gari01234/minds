@@ -190,9 +190,14 @@ final class AppModel {
             guard item.userID == access.userID else { OfficeShareStore.remove(item); continue }
             guard let file = try? OfficeShareStore.payloadURL(item) else { break }
             do {
-                try await uploader.upload(fileAt: file, name: item.name, mime: item.mime, target: item.target)
+                if item.target.isNotebook {
+                    try await uploader.saveToNotebook(id: item.id, fileAt: file, name: item.name, mime: item.mime,
+                                                      note: item.note, at: item.createdAt)
+                } else {
+                    try await uploader.upload(fileAt: file, name: item.name, mime: item.mime, target: item.target)
+                }
                 OfficeShareStore.remove(item)
-            } catch OfficeShareError.tooLarge {
+            } catch OfficeShareError.tooLarge, OfficeShareError.unreadable {
                 OfficeShareStore.remove(item)
             } catch {
                 break  // offline or refused: it stays and goes up next time
