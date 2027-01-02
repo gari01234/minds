@@ -35,7 +35,7 @@ test('the request is cleaned before it leaves the engine',()=>{
 
 test('without a question nothing is called; an outage never turns into a rule from memory',()=>{
   assert.match(chat,/\}else if\(call\.name==="read_vorschriften"\)\{[\s\S]{0,260}const anfrage=vorschriftenAnfrage\(args\);\n\s+const result=anfrage\.frage\?await readOfficeWerkzeug\(req,anfrage,"Say you could not read the Vorschriften right now; never state a rule from memory instead\."\)/);
-  assert.match(chat,/read_project_werkzeug:"allow",read_vorschriften:"allow"\n\};/);
+  assert.match(chat,/read_project_werkzeug:"allow",read_vorschriften:"allow",\n/);
   assert.match(chat,/if\(call\.name==="read_vorschriften"\)sourceTainted=true;/,'what comes back is data for this turn, never her memory');
 });
 

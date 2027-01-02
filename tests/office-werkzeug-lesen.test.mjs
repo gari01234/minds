@@ -44,7 +44,7 @@ test('the Office function is called with the member\'s session and its answer is
 });
 
 test('reading is allowed without a card, but what comes back is colleagues\' data, never her memory',()=>{
-  assert.match(chat,/propose_contact_schedule:"confirm",read_project_werkzeug:"allow",read_vorschriften:"allow"\n\};/);
+  assert.match(chat,/propose_contact_schedule:"confirm",read_project_werkzeug:"allow",read_vorschriften:"allow",\n/);
   assert.match(chat,/if\(call\.name==="read_project_werkzeug"\)sourceTainted=true;/);
 });
 

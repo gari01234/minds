@@ -59,8 +59,8 @@ test('90.8: Push diagnostic is explicitly requested, owner-scoped and rate-limit
 test('90.8: asset update is PWA-cache coherent',()=>{
   const html=read('apps/isabella/index.html'),sw=read('apps/isabella/sw.js');
   assert.ok(html.includes('app.js?v=155'));
-  assert.ok(html.includes('ai.js?v=66'));
-  assert.ok(sw.includes('isabella-shell-v214'));
+  assert.ok(html.includes('ai.js?v=67'));
+  assert.ok(sw.includes('isabella-shell-v215'));
   assert.ok(sw.includes('app.js?v=155'));
-  assert.ok(sw.includes('ai.js?v=66'));
+  assert.ok(sw.includes('ai.js?v=67'));
 });

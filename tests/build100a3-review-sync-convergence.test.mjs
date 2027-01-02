@@ -61,7 +61,7 @@ test('every successful sync rechecks owner receipts without executing an action'
  assert.match(segment,/Date\.parse\(t\.updated_at\)!==Date\.parse\(r\.after_state\.updated_at\)/);
  assert.match(html,/app\.js\?v=155/);
  assert.match(html,/sync\.js\?v=pwa41/);
- assert.match(sw,/isabella-shell-v214/);
+ assert.match(sw,/isabella-shell-v215/);
  assert.match(sw,/app\.js\?v=155/);
  assert.match(sw,/sync\.js\?v=pwa41/);
 });

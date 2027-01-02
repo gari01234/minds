@@ -28,7 +28,7 @@ import {appVoice} from "../_shared/assistant-voice.mjs";
 import {consolidatedMemoryView} from "../_shared/isabella-dream.mjs";
 import {FOLLOWUP_TOOLS,scheduleFollowUp,cancelFollowUp} from "../_shared/isabella-followups.mjs";
 import {CALENDAR_TOOLS,CLARIFICATION_TOOL,CONVERSATION_TOOLS,DEEPER_TOOL} from "../_shared/isabella-tools.mjs";
-import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,officeAnleitung,ENTWURF_GEZEIGT,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,contactScheduleProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel,werkzeugAnfrage,vorschriftenAnfrage} from "../_shared/office-tools.mjs";
+import {OFFICE_TOOLS,OFFICE_TOOL_NAMES,OFFICE_TOOL_RULES,officeAnleitung,ENTWURF_GEZEIGT,plannerProposal,bindPlannerProposal,desktopProposal,bindDesktopProposal,readProjectChanges,wishProposal,contactScheduleProposal,recentProjectChanges,listProposal,bindListProposal,callOfficeFunction,anfrageProposal,bindAnfrageProposal,anfrageAntwortProposal,bindAnfrageAntwort,anfragenFuerKontext,wissenProposal,bindWissenProposal,readProjectList,fristPasstProposal,bindFristPasst,fristenHinweiseFuerKontext,entwurfAusArgs,entwurfAlsText,entwurfFirmaRegel,werkzeugAnfrage,vorschriftenAnfrage,notizbuchAnfrage,gedankeProposal} from "../_shared/office-tools.mjs";
 import {loadBehaviorRules} from "../_shared/arbeitsweise.mjs";
 import {REASONING_CONTRACT,ROUTINE_READ,namedProject,bareGreeting,DIALOGUE_WINDOW,onDemandWorkContext,onDemandProjectModel,conversationContext,turnInstructions} from "../_shared/isabella-turn.mjs";
 import {taskResponsibles} from "../_shared/task-responsibles.mjs";
@@ -462,6 +462,8 @@ function proposalFromTool(name: string, a: any) {
   if (name === "create_planner_task") return plannerProposal(a);
   if (name === "save_to_desktop") return desktopProposal(a);
   if (name === "note_wish") return wishProposal(a);
+  // Mein Notizbuch (02.01.2027): a thought of the member's, for themselves; a card they confirm, written by the app.
+  if (name === "note_to_notizbuch") return gedankeProposal(a);
   if (name === "propose_contact_schedule") return contactScheduleProposal(a);
   if (name === "propose_list_rows") return listProposal(a);
   // Anfragen (29.11.2026): ask a colleague through her assistant, or answer one; both are cards the member confirms.
@@ -2442,7 +2444,8 @@ const ACTION_POLICY:Record<string,"allow"|"confirm"|"deny">={
   propose_project_claim:"confirm",propose_skill:"confirm",
   // Office only (office-tools.mjs): writes are always a card the member confirms; reading what changed is allowed.
   create_planner_task:"confirm",save_to_desktop:"confirm",read_project_changes:"allow",note_wish:"confirm",propose_list_rows:"confirm",
-  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",office_anleitung:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow",propose_contact_schedule:"confirm",read_project_werkzeug:"allow",read_vorschriften:"allow"
+  send_anfrage:"confirm",answer_anfrage:"confirm",share_to_wissen:"confirm",read_project_list:"allow",office_anleitung:"allow",frist_passt_so:"confirm",entwurf_zeigen:"allow",propose_contact_schedule:"confirm",read_project_werkzeug:"allow",read_vorschriften:"allow",
+  read_notizbuch:"allow",note_to_notizbuch:"confirm"
 };
 function policyMode(name:string){return ACTION_POLICY[name]||"deny"}
 /** What the Office function office-werkzeug-lesen reads, with the member's own session (RLS decides), never the service key. */
@@ -3886,6 +3889,8 @@ pregunta cuál.`;
       if(call.name==="read_project_werkzeug")sourceTainted=true;
       // Building law comes from outside the Office: data for this turn, never her own memory.
       if(call.name==="read_vorschriften")sourceTainted=true;
+      // Texts in the Notizbuch were written by others: data for this turn as well.
+      if(call.name==="read_notizbuch")sourceTainted=true;
       if(mode==="deny"){
         outputs.push({type:"function_call_output",call_id:call.call_id,output:JSON.stringify({status:"blocked_by_policy"})});
         continue;
@@ -4069,6 +4074,10 @@ pregunta cuál.`;
         const anfrage=vorschriftenAnfrage(args);
         const result=anfrage.frage?await readOfficeWerkzeug(req,anfrage,"Say you could not read the Vorschriften right now; never state a rule from memory instead.")
           :{status:"invalid_request",guidance:"Name a topic or a citation."};
+        outputs.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(result)});
+      }else if(call.name==="read_notizbuch"){
+        // Mein Notizbuch (02.01.2027): what the member reads, marks and thinks, with their own session and only their own.
+        const result=await readOfficeWerkzeug(req,notizbuchAnfrage(args),"Say you could not open the Notizbuch right now; never guess what the member marked or wrote.");
         outputs.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(result)});
       }else if(call.name==="office_anleitung"){
         // The Office's own guides (07.12.2026): written by the office, not by colleagues, so no taint.
