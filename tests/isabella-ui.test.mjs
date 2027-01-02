@@ -623,8 +623,8 @@ test('Build 41 exposes the new situational/productive architecture and fresh PWA
   assert.ok(index.includes('shell.js?v=113'));
   assert.ok(index.includes('app.js?v=155'));
   assert.ok(index.includes('sync.js?v=pwa41'));
-  assert.ok(index.includes('ai.js?v=66'));
-  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v214'"));
+  assert.ok(index.includes('ai.js?v=67'));
+  assert.ok(sw.includes("const CACHE_NAME = 'isabella-shell-v215'"));
 });
 
 test('Build 41 Ideas transition from proposals into production and durable artifacts',()=>{
